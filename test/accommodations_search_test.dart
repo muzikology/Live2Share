@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:live2share/core/models/accommodation.dart';
+import 'package:live2share/core/services/listings_api.dart';
+import 'package:live2share/features/accommodations/presentation/pages/accommodations_page.dart';
+
+Accommodation _listing(int id, {String type = 'RENT'}) => Accommodation.fromJson({
+      'id': id,
+      'title': 'Place $id',
+      'description': 'A nice place to stay',
+      'address': 'Melville, Johannesburg',
+      'area': 'Melville',
+      'city': 'Johannesburg',
+      'province': 'Gauteng',
+      'postalCode': '2109',
+      'monthlyRent': type == 'SALE' ? '0.00' : '4500.00',
+      'listingType': type,
+      'salePrice': type == 'SALE' ? '1500000.00' : null,
+      'accommodationType': 'house',
+      'totalRooms': 3,
+      'availableRooms': 1,
+      'bathrooms': 1,
+      'hasWifi': false,
+      'hasParking': false,
+      'petsAllowed': false,
+      'landlordId': 1,
+      'isActive': true,
+      'createdAt': '2026-01-01T10:00:00.000Z',
+      'updatedAt': '2026-01-01T10:00:00.000Z',
+    });
+
+void main() {
+  test('Accommodation parses listing type and sale price, defaulting to rent', () {
+    final sale = _listing(1, type: 'SALE');
+    expect(sale.isForSale, isTrue);
+    expect(sale.salePrice, 1500000);
+
+    final legacy = Accommodation.fromJson({..._listing(2).toJson(), 'listingType': null});
+    expect(legacy.isForSale, isFalse);
+  });
+
+  testWidgets('loads the next page on scroll and refetches when the type changes',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final calls = <({int offset, String? type})>[];
+    Future<AccommodationPage> fetcher({
+      String? city,
+      String? accommodationType,
+      double? minRent,
+      double? maxRent,
+      int? availableRooms,
+      String? university,
+      String? listingType,
+      bool roomsOnly = false,
+      int limit = 20,
+      int offset = 0,
+    }) async {
+      calls.add((offset: offset, type: listingType));
+      final count = listingType == 'SALE' ? 1 : 25;
+      final ids = [for (var i = offset; i < count && i < offset + limit; i++) i + 1];
+      return AccommodationPage(
+        items: [for (final id in ids) _listing(id, type: listingType ?? 'RENT')],
+        total: count,
+      );
+    }
+
+    await tester.pumpWidget(MaterialApp(home: AccommodationsPage(fetcher: fetcher)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(calls, [(offset: 0, type: null)]);
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -20000));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(calls.last.offset, 20);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -20000));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Place 25'), findsOneWidget);
+
+    await tester.tap(find.text('Buy'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(calls.last, (offset: 0, type: 'SALE'));
+    expect(find.text('for sale'), findsOneWidget);
+    expect(find.text('Place 1'), findsOneWidget);
+    expect(find.text('Place 25'), findsNothing);
+  });
+}

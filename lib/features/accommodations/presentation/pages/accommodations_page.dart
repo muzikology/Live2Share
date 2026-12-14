@@ -1,43 +1,132 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
 import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/accommodation_card.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/search_filters.dart';
 
-final accommodationsProvider =
-    FutureProvider.family<List<Accommodation>, (SearchFilters?, bool)>(
-        (ref, search) async {
-  final (filters, roomsOnly) = search;
-  return ListingsApi.getAccommodations(
-    city: filters?.location,
-    accommodationType: filters?.accommodationType,
-    minRent: filters?.minRent,
-    maxRent: filters?.maxRent,
-    availableRooms: filters?.availableRooms,
-    university: filters?.university,
-    roomsOnly: roomsOnly,
-  );
+typedef AccommodationFetcher = Future<AccommodationPage> Function({
+  String? city,
+  String? accommodationType,
+  double? minRent,
+  double? maxRent,
+  int? availableRooms,
+  String? university,
+  String? listingType,
+  bool roomsOnly,
+  int limit,
+  int offset,
 });
 
-class AccommodationsPage extends ConsumerStatefulWidget {
-  const AccommodationsPage({super.key, this.roomsOnly = false});
+class SearchFilters {
+  final String? location;
+  final String? accommodationType;
+  final double? minRent;
+  final double? maxRent;
+  final int? availableRooms;
+  final String? university;
+
+  const SearchFilters({
+    this.location,
+    this.accommodationType,
+    this.minRent,
+    this.maxRent,
+    this.availableRooms,
+    this.university,
+  });
+}
+
+class AccommodationsPage extends StatefulWidget {
+  const AccommodationsPage({
+    super.key,
+    this.roomsOnly = false,
+    this.fetcher = ListingsApi.getAccommodations,
+  });
 
   final bool roomsOnly;
 
+  /// Overridable so tests can supply pages without a server.
+  final AccommodationFetcher fetcher;
+
   @override
-  ConsumerState<AccommodationsPage> createState() => _AccommodationsPageState();
+  State<AccommodationsPage> createState() => _AccommodationsPageState();
 }
 
-class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
-  SearchFilters? _currentFilters;
+class _AccommodationsPageState extends State<AccommodationsPage> {
+  static const _pageSize = 20;
+
+  final _scroll = ScrollController();
+  final List<Accommodation> _items = [];
+  SearchFilters? _filters;
+  String? _listingType; // null = all, otherwise RENT or SALE
+  int _total = 0;
+  bool _loading = false;
+  Object? _error;
+  // Incremented on each new search so a slow earlier response cannot overwrite a newer one.
+  int _generation = 0;
+
+  bool get _hasMore => _items.length < _total;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scroll.position.extentAfter < 300 && _hasMore && !_loading && _error == null) {
+      _load();
+    }
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (reset) {
+      _generation++;
+      _items.clear();
+      _total = 0;
+    }
+    final generation = _generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await widget.fetcher(
+        city: _filters?.location,
+        accommodationType: _filters?.accommodationType,
+        minRent: _filters?.minRent,
+        maxRent: _filters?.maxRent,
+        availableRooms: _filters?.availableRooms,
+        university: _filters?.university,
+        listingType: _listingType,
+        roomsOnly: widget.roomsOnly,
+        limit: _pageSize,
+        offset: _items.length,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items.addAll(page.items);
+        _total = page.total;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final search = accommodationsProvider((_currentFilters, widget.roomsOnly));
-    final accommodationsAsync = ref.watch(search);
-
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -60,123 +149,132 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
         children: [
           SearchFiltersWidget(
             onFiltersChanged: (filters) {
-              setState(() {
-                _currentFilters = filters;
-              });
+              _filters = filters;
+              _load(reset: true);
             },
           ),
-          Expanded(
-            child: accommodationsAsync.when(
-              data: (accommodations) {
-                if (accommodations.isEmpty) {
-                  return const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.search_off,
-                          size: 64,
-                          color: Colors.grey,
-                        ),
-                        SizedBox(height: 16),
-                        Text(
-                          'No places found',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey,
-                          ),
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          'Try adjusting your search filters',
-                          style: TextStyle(
-                            color: Colors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                return RefreshIndicator(
-                  onRefresh: () => ref.refresh(search.future),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: accommodations.length,
-                    itemBuilder: (context, index) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: AccommodationCard(
-                          accommodation: accommodations[index],
-                          onTap: () => context
-                              .go('/accommodation/${accommodations[index].id}'),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-              loading: () => const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('Finding places for you...'),
-                  ],
-                ),
-              ),
-              error: (error, stack) => Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 64,
-                      color: Colors.red,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Could not load places',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      error.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.grey),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: () => ref.invalidate(search),
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          if (!widget.roomsOnly) _buildListingTypeFilter(),
+          Expanded(child: _buildBody(context)),
         ],
       ),
     );
   }
-}
 
-class SearchFilters {
-  final String? location;
-  final String? accommodationType;
-  final double? minRent;
-  final double? maxRent;
-  final int? availableRooms;
-  final String? university;
+  Widget _buildListingTypeFilter() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: SegmentedButton<String?>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: null, label: Text('All')),
+          ButtonSegment(value: 'RENT', label: Text('Rent')),
+          ButtonSegment(value: 'SALE', label: Text('Buy')),
+        ],
+        selected: {_listingType},
+        onSelectionChanged: (selection) {
+          _listingType = selection.first;
+          _load(reset: true);
+        },
+      ),
+    );
+  }
 
-  const SearchFilters({
-    this.location,
-    this.accommodationType,
-    this.minRent,
-    this.maxRent,
-    this.availableRooms,
-    this.university,
-  });
+  Widget _buildBody(BuildContext context) {
+    if (_items.isEmpty && _loading) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('Finding places for you...'),
+          ],
+        ),
+      );
+    }
+
+    if (_items.isEmpty && _error != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 64, color: Colors.red),
+            const SizedBox(height: 16),
+            Text(
+              'Could not load places',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error.toString(),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => _load(reset: true),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_items.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.search_off, size: 64, color: Colors.grey),
+            SizedBox(height: 16),
+            Text(
+              'No places found',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey,
+              ),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Try adjusting your search filters',
+              style: TextStyle(color: Colors.grey),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _load(reset: true),
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.all(16),
+        itemCount: _items.length + (_hasMore || _error != null ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == _items.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: _error != null
+                    ? TextButton(
+                        onPressed: _load,
+                        child: const Text('Could not load more. Tap to retry'),
+                      )
+                    : const CircularProgressIndicator(),
+              ),
+            );
+          }
+          final accommodation = _items[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: AccommodationCard(
+              accommodation: accommodation,
+              onTap: () => context.go('/accommodation/${accommodation.id}'),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }

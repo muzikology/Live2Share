@@ -141,9 +141,41 @@ router.get(["/search", "/"], optionalAuth, async (req: AuthRequest, res) => {
         ),
       ));
     }
-    if (minRent) conditions.push(gte(accommodations.monthlyRent, minRent as string));
-    if (maxRent) conditions.push(lte(accommodations.monthlyRent, maxRent as string));
-    if (minRooms) conditions.push(gte(accommodations.availableRooms, parseInt(minRooms as string)));
+    const listingType = typeof req.query.listingType === "string" ? req.query.listingType.toUpperCase() : undefined;
+    if (listingType !== undefined) {
+      if (listingType !== "RENT" && listingType !== "SALE") {
+        return res.status(400).json({ message: "listingType must be RENT or SALE" });
+      }
+      conditions.push(eq(accommodations.listingType, listingType));
+    }
+    // Rent filters apply to the monthly rent; sale listings are priced by salePrice.
+    const priceExpr = sql`(CASE WHEN ${accommodations.listingType} = 'SALE' THEN ${accommodations.salePrice} ELSE ${accommodations.monthlyRent} END)`;
+    const minPrice = parseNumeric(minRent);
+    const maxPrice = parseNumeric(maxRent);
+    if (minPrice !== undefined) conditions.push(sql`${priceExpr} >= ${minPrice}`);
+    if (maxPrice !== undefined) conditions.push(sql`${priceExpr} <= ${maxPrice}`);
+    const minRoomsNum = parseNumeric(minRooms);
+    if (minRoomsNum !== undefined) conditions.push(gte(accommodations.availableRooms, Math.trunc(minRoomsNum)));
+    if (university) conditions.push(sql`${university as string} = ANY(${accommodations.nearbyUniversities})`);
+
+    const userLat = parseNumeric(latitude);
+    const userLon = parseNumeric(longitude);
+    const maxRadius = parseNumeric(radius);
+    const hasPoint = userLat !== undefined && userLon !== undefined;
+    const latCol = sql`${accommodations.latitude}::float8`;
+    const lonCol = sql`${accommodations.longitude}::float8`;
+    const distanceExpr = hasPoint
+      ? sql`(6371 * acos(least(1, greatest(-1, cos(radians(${userLat})) * cos(radians(${latCol})) * cos(radians(${lonCol}) - radians(${userLon})) + sin(radians(${userLat})) * sin(radians(${latCol}))))))`
+      : null;
+    if (hasPoint && maxRadius !== undefined) {
+      // Bounding box lets the planner discard most rows before the trigonometry.
+      const dLat = maxRadius / 111;
+      const dLon = maxRadius / (111 * Math.max(0.01, Math.cos(userLat! * Math.PI / 180)));
+      conditions.push(sql`${accommodations.latitude} IS NOT NULL AND ${accommodations.longitude} IS NOT NULL`);
+      conditions.push(sql`${latCol} BETWEEN ${userLat! - dLat} AND ${userLat! + dLat}`);
+      conditions.push(sql`${lonCol} BETWEEN ${userLon! - dLon} AND ${userLon! + dLon}`);
+      conditions.push(sql`${distanceExpr} <= ${maxRadius}`);
+    }
     if (furnished !== undefined) conditions.push(eq(accommodations.furnished, furnished === "true"));
     if (petsAllowed !== undefined) conditions.push(eq(accommodations.petsAllowed, petsAllowed === "true"));
     if (wifi !== undefined) conditions.push(eq(accommodations.hasWifi, wifi === "true"));
@@ -153,96 +185,77 @@ router.get(["/search", "/"], optionalAuth, async (req: AuthRequest, res) => {
       eq(accommodations.genderPreference, "any")
     ));
 
-    let results = await db.select().from(accommodations)
-      .where(conditions.length > 0 ? and(...conditions) : eq(accommodations.isActive, true));
+    const whereClause = and(...conditions);
+    const defaultLimit = req.path === "/" ? 50 : 20;
+    const limit = Math.min(100, Math.max(1, Math.trunc(parseNumeric(req.query.limit) ?? defaultLimit)));
+    const offset = Math.max(0, Math.trunc(parseNumeric(req.query.offset) ?? 0));
 
-    if (latitude && longitude && radius) {
-      const userLat = parseFloat(latitude as string);
-      const userLon = parseFloat(longitude as string);
-      const maxRadius = parseFloat(radius as string);
-
-      results = results.filter(acc => {
-        if (!acc.latitude || !acc.longitude) return false;
-        const distance = calculateDistance(
-          userLat, 
-          userLon, 
-          parseFloat(acc.latitude as any), 
-          parseFloat(acc.longitude as any)
-        );
-        return distance <= maxRadius;
-      });
-    }
-
-    if (university) {
-      results = results.filter(acc => 
-        acc.nearbyUniversities?.includes(university as string)
-      );
-    }
-
-    const enrichedResults = results.map(acc => {
-      let distance = null;
-      if (latitude && longitude && acc.latitude && acc.longitude) {
-        distance = calculateDistance(
-          parseFloat(latitude as string),
-          parseFloat(longitude as string),
-          parseFloat(acc.latitude as any),
-          parseFloat(acc.longitude as any)
-        );
-      }
-
-      return {
-        ...acc,
-        distance: distance ? Math.round(distance * 10) / 10 : null,
-      };
-    });
-
-    let sortedResults = enrichedResults;
+    const imageCount = sql`coalesce(cardinality(${accommodations.images}), 0)`;
+    let orderBy: any[];
     switch (sortBy) {
       case "price_asc":
-        sortedResults.sort((a, b) => parseFloat(a.monthlyRent) - parseFloat(b.monthlyRent));
+        orderBy = [sql`${priceExpr} ASC`, sql`${accommodations.id} ASC`];
         break;
       case "price_desc":
-        sortedResults.sort((a, b) => parseFloat(b.monthlyRent) - parseFloat(a.monthlyRent));
+        orderBy = [sql`${priceExpr} DESC`, sql`${accommodations.id} ASC`];
         break;
       case "distance":
-        sortedResults.sort((a, b) => {
-          if (a.distance === null) return 1;
-          if (b.distance === null) return -1;
-          return a.distance - b.distance;
-        });
+        orderBy = distanceExpr
+          ? [sql`${distanceExpr} ASC NULLS LAST`, sql`${accommodations.id} ASC`]
+          : [sql`${accommodations.createdAt} DESC`, sql`${accommodations.id} DESC`];
         break;
       case "newest":
-        sortedResults.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        orderBy = [sql`${accommodations.createdAt} DESC`, sql`${accommodations.id} DESC`];
         break;
       default:
-        sortedResults.sort((a, b) => {
-          let scoreA = 0;
-          let scoreB = 0;
-          scoreA += (a.images?.length || 0) * 10;
-          scoreB += (b.images?.length || 0) * 10;
-          if (a.distance !== null) scoreA += (100 - a.distance);
-          if (b.distance !== null) scoreB += (100 - b.distance);
-          return scoreB - scoreA;
-        });
+        orderBy = [
+          distanceExpr
+            ? sql`(${imageCount} * 10 + coalesce(100 - ${distanceExpr}, 0)) DESC`
+            : sql`(${imageCount} * 10) DESC`,
+          sql`${accommodations.id} ASC`,
+        ];
     }
 
-    if (req.userId) {
-      const userFavorites = await db.query.favorites.findMany({
-        where: eq(favorites.userId, req.userId),
-      });
-      const favoriteIds = new Set(userFavorites.map(f => f.accommodationId));
-      sortedResults = sortedResults.map(acc => ({
-        ...acc,
-        isFavorite: favoriteIds.has(acc.id),
-      }));
+    const [rows, [{ count }]] = await Promise.all([
+      db.select({
+        listing: accommodations,
+        distance: distanceExpr ? sql<number | null>`${distanceExpr}` : sql<number | null>`NULL`,
+      })
+        .from(accommodations)
+        .where(whereClause)
+        .orderBy(...orderBy)
+        .limit(limit)
+        .offset(offset),
+      db.select({ count: sql<number>`count(*)::int` }).from(accommodations).where(whereClause),
+    ]);
+
+    let favoriteIds: Set<number> | null = null;
+    if (req.userId && rows.length > 0) {
+      const userFavorites = await db.select({ accommodationId: favorites.accommodationId })
+        .from(favorites)
+        .where(and(eq(favorites.userId, req.userId), inArray(favorites.accommodationId, rows.map((r) => r.listing.id))));
+      favoriteIds = new Set(userFavorites.map((f) => f.accommodationId));
+    } else if (req.userId) {
+      favoriteIds = new Set();
     }
 
-    const mapped = sortedResults.map(r => toCamelCase(redactListing(r, req)));
+    const mapped = rows.map(({ listing, distance }) => {
+      const dist = distance === null || distance === undefined ? null : Math.round(Number(distance) * 10) / 10;
+      const withExtras = {
+        ...listing,
+        distance: dist,
+        ...(favoriteIds && { isFavorite: favoriteIds.has(listing.id) }),
+      };
+      return toCamelCase(redactListing(withExtras, req));
+    });
+
     if (req.path === "/") {
       return res.json(mapped);
     }
     res.json({
-      total: sortedResults.length,
+      total: count,
+      limit,
+      offset,
       results: mapped,
     });
   } catch (error) {
@@ -504,7 +517,9 @@ const accommodationFieldsSchema = z.object({
   postalCode: z.string().min(2),
   latitude: z.number().optional().transform((value) => value === undefined ? undefined : String(value)),
   longitude: z.number().optional().transform((value) => value === undefined ? undefined : String(value)),
-  monthlyRent: z.union([z.number(), z.string()]).transform((value) => String(value)),
+  monthlyRent: z.union([z.number(), z.string()]).transform((value) => String(value)).optional(),
+  listingType: z.enum(["RENT", "SALE"]).optional(),
+  salePrice: z.union([z.number().positive(), z.string().regex(/^\d+(\.\d+)?$/)]).transform((value) => String(value)).optional(),
   deposit: optionalDecimal,
   utilitiesIncluded: z.boolean().optional(),
   utilitiesCost: optionalDecimal,
@@ -548,8 +563,19 @@ router.post("/", authenticateToken, requireLandlord, async (req: AuthRequest, re
       sourceExternalId: z.string().optional(),
     }).parse(req.body);
 
+    const listingType = accommodationData.listingType ?? "RENT";
+    if (listingType === "SALE" && !accommodationData.salePrice) {
+      return res.status(400).json({ message: "Validation error", errors: [{ path: ["salePrice"], message: "salePrice is required for SALE listings" }] });
+    }
+    if (listingType === "RENT" && !accommodationData.monthlyRent) {
+      return res.status(400).json({ message: "Validation error", errors: [{ path: ["monthlyRent"], message: "monthlyRent is required for RENT listings" }] });
+    }
+
     const insertionData = {
       ...accommodationData,
+      listingType,
+      monthlyRent: accommodationData.monthlyRent ?? "0",
+      salePrice: listingType === "SALE" ? accommodationData.salePrice : undefined,
       landlordId: req.userId!,
       listingStatus: "PUBLISHED",
       status: "ACTIVE",

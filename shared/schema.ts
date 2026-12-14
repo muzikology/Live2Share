@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, decimal, timestamp, boolean, json } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, decimal, timestamp, boolean, json, index } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -82,7 +82,9 @@ export const accommodations = pgTable("accommodations", {
   longitude: decimal("longitude", { precision: 10, scale: 7 }),
   
   // Pricing & listing lifecycle
-  monthlyRent: decimal("monthly_rent", { precision: 10, scale: 2 }).notNull(),
+  listingType: text("listing_type").default("RENT").notNull(), // RENT or SALE
+  monthlyRent: decimal("monthly_rent", { precision: 10, scale: 2 }).notNull(), // 0 for SALE listings
+  salePrice: decimal("sale_price", { precision: 14, scale: 2 }), // required for SALE listings
   deposit: decimal("deposit", { precision: 10, scale: 2 }),
   utilitiesIncluded: boolean("utilities_included").default(false),
   utilitiesCost: decimal("utilities_cost", { precision: 10, scale: 2 }),
@@ -136,7 +138,15 @@ export const accommodations = pgTable("accommodations", {
   viewCount: integer("view_count").default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  // Search always filters on the visibility flags first, then city/type/price.
+  searchIdx: index("accommodations_search_idx").on(table.listingStatus, table.status, table.isActive, table.listingType, table.city),
+  areaIdx: index("accommodations_area_idx").on(table.area),
+  typeIdx: index("accommodations_type_idx").on(table.accommodationType),
+  rentIdx: index("accommodations_rent_idx").on(table.monthlyRent),
+  createdIdx: index("accommodations_created_idx").on(table.createdAt),
+  landlordIdx: index("accommodations_landlord_idx").on(table.landlordId),
+}));
 
 export const tenantProfiles = pgTable("tenant_profiles", {
   id: serial("id").primaryKey(),
@@ -180,7 +190,10 @@ export const applications = pgTable("applications", {
   viewedByLandlord: boolean("viewed_by_landlord").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  accommodationIdx: index("applications_accommodation_idx").on(table.accommodationId),
+  applicantIdx: index("applications_applicant_idx").on(table.applicantId),
+}));
 
 // Append-only audit trail of application status changes.
 export const applicationEvents = pgTable("application_events", {

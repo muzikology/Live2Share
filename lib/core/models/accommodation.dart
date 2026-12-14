@@ -8,6 +8,8 @@ class Accommodation {
   final String province;
   final String postalCode;
   final double monthlyRent;
+  final String listingType;
+  final double? salePrice;
   final double? deposit;
   final AccommodationType accommodationType;
   final int totalRooms;
@@ -36,6 +38,8 @@ class Accommodation {
     required this.province,
     required this.postalCode,
     required this.monthlyRent,
+    this.listingType = 'RENT',
+    this.salePrice,
     this.deposit,
     required this.accommodationType,
     required this.totalRooms,
@@ -66,6 +70,8 @@ class Accommodation {
       province: json['province'] as String,
       postalCode: json['postalCode'] as String,
       monthlyRent: double.parse(json['monthlyRent'].toString()),
+      listingType: (json['listingType'] as String?) ?? 'RENT',
+      salePrice: json['salePrice'] != null ? double.tryParse(json['salePrice'].toString()) : null,
       deposit: json['deposit'] != null ? double.parse(json['deposit'].toString()) : null,
       accommodationType: AccommodationType.fromString(json['accommodationType'] as String),
       totalRooms: json['totalRooms'] as int,
@@ -97,6 +103,8 @@ class Accommodation {
       'province': province,
       'postalCode': postalCode,
       'monthlyRent': monthlyRent,
+      'listingType': listingType,
+      'salePrice': salePrice,
       'deposit': deposit,
       'accommodationType': accommodationType.value,
       'totalRooms': totalRooms,
@@ -116,6 +124,8 @@ class Accommodation {
       'updatedAt': updatedAt.toIso8601String(),
     };
   }
+
+  bool get isForSale => listingType == 'SALE';
 
   double get rentPerRoom => totalRooms > 0 ? monthlyRent / totalRooms : 0.0;
 }

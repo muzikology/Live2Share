@@ -171,19 +171,21 @@ class AccommodationCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'R${accommodation.monthlyRent.toStringAsFixed(0)}',
+                            accommodation.isForSale
+                                ? 'R${(accommodation.salePrice ?? 0).toStringAsFixed(0)}'
+                                : 'R${accommodation.monthlyRent.toStringAsFixed(0)}',
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.primary,
                             ),
                           ),
                           Text(
-                            'per month',
+                            accommodation.isForSale ? 'for sale' : 'per month',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: Colors.grey[600],
                             ),
                           ),
-                          if (rentPerRoom > 0) ...[
+                          if (!accommodation.isForSale && rentPerRoom > 0) ...[
                             const SizedBox(height: 2),
                             Text(
                               '~R${rentPerRoom.toStringAsFixed(0)}/room',

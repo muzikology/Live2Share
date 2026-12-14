@@ -4,6 +4,13 @@ import 'package:live2share/core/models/application.dart';
 import 'package:live2share/core/models/student_user.dart';
 import 'package:live2share/core/services/dio_api_service.dart' as dio_api;
 
+class AccommodationPage {
+  const AccommodationPage({required this.items, required this.total});
+
+  final List<Accommodation> items;
+  final int total;
+}
+
 /// Listing, application and preference calls used by the property features.
 /// Runs on the shared Dio client, so base URL, auth header, timeouts and 401 handling
 /// are the same as everywhere else in the app.
@@ -51,7 +58,7 @@ class ListingsApi {
     return out;
   }
 
-  static Future<List<Accommodation>> getAccommodations({
+  static Future<AccommodationPage> getAccommodations({
     String? city,
     String? province,
     String? area,
@@ -60,7 +67,10 @@ class ListingsApi {
     double? maxRent,
     int? availableRooms,
     String? university,
+    String? listingType,
     bool roomsOnly = false,
+    int limit = 20,
+    int offset = 0,
   }) async {
     try {
       final response = await _send('GET', '/accommodations/search', query: _query({
@@ -73,6 +83,9 @@ class ListingsApi {
         'maxRent': maxRent,
         'minRooms': availableRooms,
         'university': university,
+        'listingType': listingType,
+        'limit': limit,
+        'offset': offset,
       }));
       if (!_ok(response)) {
         throw Exception('Failed to load accommodations: ${response.statusCode}');
@@ -80,7 +93,9 @@ class ListingsApi {
       final body = response.data;
       // The /search endpoint returns {total, results}.
       final List<dynamic> data = body is Map ? (body['results'] ?? const []) : body;
-      return data.map((j) => Accommodation.fromJson(j)).toList();
+      final items = data.map((j) => Accommodation.fromJson(j)).toList();
+      final total = body is Map && body['total'] is int ? body['total'] as int : items.length;
+      return AccommodationPage(items: items, total: total);
     } catch (e) {
       throw Exception('Failed to load accommodations: $e');
     }

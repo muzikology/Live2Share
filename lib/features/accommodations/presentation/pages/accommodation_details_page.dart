@@ -172,14 +172,16 @@ class AccommodationDetailsPage extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'R${accommodation.monthlyRent.toStringAsFixed(0)}',
+                                  accommodation.isForSale
+                                      ? 'R${(accommodation.salePrice ?? 0).toStringAsFixed(0)}'
+                                      : 'R${accommodation.monthlyRent.toStringAsFixed(0)}',
                                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                                     fontWeight: FontWeight.bold,
                                     color: Theme.of(context).colorScheme.primary,
                                   ),
                                 ),
                                 Text(
-                                  'per month',
+                                  accommodation.isForSale ? 'for sale' : 'per month',
                                   style: TextStyle(color: Colors.grey[600]),
                                 ),
                                 if (accommodation.deposit != null) ...[
