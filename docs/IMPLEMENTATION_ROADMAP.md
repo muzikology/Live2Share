@@ -7,7 +7,7 @@ Status values: Not started, In progress, Implemented, Tested, Blocked. "Tested" 
 |---|---|---|---|---|
 | 1 | Audit docs (Phase 1) | S | - | Implemented |
 | 2 | 1a Privacy/security hotfixes (C1-C3, H3) | S | - | Tested |
-| 3 | 1b Application lifecycle + audit trail (H1) | M | 1a | Tested (backend only; Flutter UI for approve/reject/cancel not built) |
+| 3 | 1b Application lifecycle + audit trail (H1) | M | 1a | Tested (backend + Flutter: applicant list/cancel, landlord approve/reject; widget tests use a stubbed API, not exercised on a device) |
 | 4 | 1c CI repair, migrations standard (H7) | S | - | Implemented (workflow not yet run on GitHub; its steps were run locally) |
 | 5 | 1d Error middleware, `/health`, id validation (M4, M9) | S | - | Tested |
 | 6 | Flutter foundation: `AppConfig` (dart-define base URL, https required in release; `config/*.json` per environment via `--dart-define-from-file`), secure `TokenStore` (keystore + legacy migration), GoRouter auth guard, single HTTP stack (`ApiService.shared` Dio + `ListingsApi`; `http` package removed) with 401 sign-out. Not yet exercised on a device/emulator | M | - | Tested (unit/widget only) |

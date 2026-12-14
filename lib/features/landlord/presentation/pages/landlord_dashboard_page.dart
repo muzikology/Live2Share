@@ -141,15 +141,24 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
                                       const SizedBox(height: 4),
                                       Text('${accommodation.availableRooms} rooms available'),
                                       const SizedBox(height: 8),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => context.go(
-                                            '/landlord/tenant-matches/${accommodation.id}',
+                                      Wrap(
+                                        spacing: 8,
+                                        children: [
+                                          OutlinedButton.icon(
+                                            onPressed: () => context.go(
+                                              '/landlord/applications/${accommodation.id}',
+                                            ),
+                                            icon: const Icon(Icons.assignment_outlined, size: 18),
+                                            label: const Text('Applications'),
                                           ),
-                                          icon: const Icon(Icons.people_outline, size: 18),
-                                          label: const Text('View matching tenants'),
-                                        ),
+                                          OutlinedButton.icon(
+                                            onPressed: () => context.go(
+                                              '/landlord/tenant-matches/${accommodation.id}',
+                                            ),
+                                            icon: const Icon(Icons.people_outline, size: 18),
+                                            label: const Text('Matching tenants'),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),

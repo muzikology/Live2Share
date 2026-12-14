@@ -160,6 +160,34 @@ class ListingsApi {
     }
   }
 
+  static Future<List<Application>> getMyApplications() async {
+    try {
+      final response = await _send('GET', '/applications/mine');
+      if (!_ok(response)) {
+        throw Exception(_message(response, 'Failed to load applications'));
+      }
+      final List<dynamic> data = response.data;
+      return data.map((j) => Application.fromJson(j)).toList();
+    } catch (e) {
+      throw Exception('Failed to load applications: $e');
+    }
+  }
+
+  /// [status] is approved, rejected or cancelled; the server enforces who may do what.
+  static Future<void> updateApplicationStatus(
+    int applicationId,
+    String status, {
+    String? reason,
+  }) async {
+    final response = await _send('PATCH', '/applications/$applicationId/status', data: {
+      'status': status,
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+    });
+    if (!_ok(response)) {
+      throw Exception(_message(response, 'Failed to update application'));
+    }
+  }
+
   static Future<Map<String, dynamic>> getTenantPreferences() async {
     try {
       final response = await _send('GET', '/users/me/preferences');

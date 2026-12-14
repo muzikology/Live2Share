@@ -6,6 +6,7 @@ import 'package:live2share/features/accommodations/presentation/pages/accommodat
 import 'package:live2share/features/accommodations/presentation/pages/add_accommodation_page.dart';
 import 'package:live2share/features/accommodations/presentation/pages/property_details_page.dart';
 import 'package:live2share/features/applications/presentation/pages/applications_page.dart';
+import 'package:live2share/features/applications/presentation/pages/listing_applications_page.dart';
 import 'package:live2share/features/authentication/presentation/pages/login_page.dart';
 import 'package:live2share/features/authentication/presentation/pages/signup_page.dart';
 import 'package:live2share/features/authentication/presentation/pages/reset_password_page.dart';
@@ -154,6 +155,13 @@ final _router = GoRouter(
       path: '/property-matches',
       name: 'property-matches',
       builder: (context, state) => const PropertyMatchesPage(),
+    ),
+    GoRoute(
+      path: '/landlord/applications/:accommodationId',
+      name: 'listing-applications',
+      builder: (context, state) => ListingApplicationsPage(
+        accommodationId: int.parse(state.pathParameters['accommodationId']!),
+      ),
     ),
     GoRoute(
       path: '/landlord/tenant-matches/:accommodationId',
