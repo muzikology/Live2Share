@@ -123,8 +123,3 @@ workflows:
         notify:
           success: true
           failure: true
-      google_play:
-        # Uncomment when ready to publish to Google Play
-        # credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-        track: internal
-        submit_as_draft: true
