@@ -7,6 +7,8 @@ class Accommodation {
   final String city;
   final String province;
   final String postalCode;
+  final double? latitude;
+  final double? longitude;
   final double monthlyRent;
   final String listingType;
   final double? salePrice;
@@ -37,6 +39,8 @@ class Accommodation {
     required this.city,
     required this.province,
     required this.postalCode,
+    this.latitude,
+    this.longitude,
     required this.monthlyRent,
     this.listingType = 'RENT',
     this.salePrice,
@@ -69,6 +73,8 @@ class Accommodation {
       city: json['city'] as String,
       province: json['province'] as String,
       postalCode: json['postalCode'] as String,
+      latitude: double.tryParse('${json['latitude'] ?? ''}'),
+      longitude: double.tryParse('${json['longitude'] ?? ''}'),
       monthlyRent: double.parse(json['monthlyRent'].toString()),
       listingType: (json['listingType'] as String?) ?? 'RENT',
       salePrice: json['salePrice'] != null ? double.tryParse(json['salePrice'].toString()) : null,
@@ -102,6 +108,8 @@ class Accommodation {
       'city': city,
       'province': province,
       'postalCode': postalCode,
+      'latitude': latitude,
+      'longitude': longitude,
       'monthlyRent': monthlyRent,
       'listingType': listingType,
       'salePrice': salePrice,
@@ -126,6 +134,9 @@ class Accommodation {
   }
 
   bool get isForSale => listingType == 'SALE';
+
+  /// Public coordinates are rounded by the server (about 1 km), so this is an area, not an address.
+  bool get hasLocation => latitude != null && longitude != null;
 
   double get rentPerRoom => totalRooms > 0 ? monthlyRent / totalRooms : 0.0;
 }

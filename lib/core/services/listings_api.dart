@@ -71,12 +71,14 @@ class ListingsApi {
     String? university,
     String? listingType,
     bool roomsOnly = false,
+    String? bbox,
     int limit = 20,
     int offset = 0,
   }) async {
     try {
       final response = await _send('GET', '/accommodations/search', query: _query({
         'roomsOnly': roomsOnly ? 'true' : null,
+        'bbox': bbox,
         'city': city,
         'province': province,
         'area': area,

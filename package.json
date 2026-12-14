@@ -19,8 +19,10 @@
     "test:integration:rooms": "tsx server/integration/rooms_test.ts",
     "test:integration:moderation": "tsx server/integration/moderation_test.ts",
     "test:integration:messaging": "tsx server/integration/messaging_test.ts",
+    "test:integration:storage": "tsx server/integration/storage_test.ts",
+    "test:integration:location": "tsx server/integration/location_test.ts",
     "db:seed": "tsx server/integration/seed.ts",
-    "test:integration:full": "npm run db:seed && npm run test:integration:search && npm run test:integration:auth && npm run test:integration:applications && npm run test:integration:image && npm run test:integration:listing-update && npm run test:integration:reviews && npm run test:integration:marketplace && npm run test:integration:privacy && npm run test:integration:hardening && npm run test:integration:rooms && npm run test:integration:moderation && npm run test:integration:messaging",
+    "test:integration:full": "npm run db:seed && npm run test:integration:search && npm run test:integration:auth && npm run test:integration:applications && npm run test:integration:image && npm run test:integration:listing-update && npm run test:integration:reviews && npm run test:integration:marketplace && npm run test:integration:privacy && npm run test:integration:hardening && npm run test:integration:rooms && npm run test:integration:moderation && npm run test:integration:messaging && npm run test:integration:storage && npm run test:integration:location",
     "build": "esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "start": "cross-env NODE_ENV=production node dist/index.js",
     "check": "tsc",
@@ -29,6 +31,7 @@
     "db:migrate": "tsx server/migrate.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@neondatabase/serverless": "^0.10.4",
     "@types/bcrypt": "^6.0.0",
     "@types/jsonwebtoken": "^9.0.10",

@@ -15,6 +15,7 @@ import applicationRoutes from "./applicationRoutes";
 import imageRoutes, { UPLOAD_DIR } from "./imageRoutes";
 import roomRoutes from "./roomRoutes";
 import moderationRoutes from "./moderationRoutes";
+import geocodingRoutes from "./geocoding";
 import { setupWebSocket } from "./websocket";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -41,6 +42,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/messages", messageRoutes);
   app.use("/api/reviews", reviewRoutes);
   app.use("/api/admin", adminRoutes);
+  app.use("/api/geo", geocodingRoutes);
   // /api/blocks, /api/reports and /api/admin/(reports|listings|users|moderation-actions)
   app.use("/api", moderationRoutes);
 

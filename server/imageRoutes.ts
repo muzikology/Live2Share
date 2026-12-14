@@ -3,17 +3,16 @@
 import { Router, type NextFunction, type Response } from "express";
 import multer from "multer";
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import { eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import { accommodations } from "@shared/schema";
 import { authenticateToken, requireLandlord, type AuthRequest } from "./auth";
 import { positiveIntParam } from "./params";
+import { createStorage, UPLOAD_DIR } from "./storage";
 
-export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || "uploads");
+export { UPLOAD_DIR };
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const storage = createStorage();
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGES_PER_LISTING = 10;
@@ -117,9 +116,8 @@ router.post(
 
       const accommodationId = parseInt(req.params.id);
       const filename = `${crypto.randomUUID()}.${extension}`;
-      await fs.promises.writeFile(path.join(UPLOAD_DIR, filename), file.buffer, { flag: "wx" });
-
-      const url = `${publicBaseUrl(req)}/uploads/${filename}`;
+      const contentType = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[extension];
+      const url = await storage.put(filename, file.buffer, contentType, publicBaseUrl(req));
       const [updated] = await db
         .update(accommodations)
         .set({

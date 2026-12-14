@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
 import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/accommodation_card.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/listings_map.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/search_filters.dart';
 
 typedef AccommodationFetcher = Future<AccommodationPage> Function({
@@ -14,6 +15,7 @@ typedef AccommodationFetcher = Future<AccommodationPage> Function({
   String? university,
   String? listingType,
   bool roomsOnly,
+  String? bbox,
   int limit,
   int offset,
 });
@@ -59,6 +61,8 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
   final List<Accommodation> _items = [];
   SearchFilters? _filters;
   String? _listingType; // null = all, otherwise RENT or SALE
+  String? _bbox; // south,west,north,east of a "search this area" request
+  bool _showMap = false;
   int _total = 0;
   bool _loading = false;
   Object? _error;
@@ -107,6 +111,7 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
         university: _filters?.university,
         listingType: _listingType,
         roomsOnly: widget.roomsOnly,
+        bbox: _bbox,
         limit: _pageSize,
         offset: _items.length,
       );
@@ -140,6 +145,11 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
         title: Text(widget.roomsOnly ? 'Rooms to rent' : 'Places to live'),
         actions: [
           IconButton(
+            onPressed: () => setState(() => _showMap = !_showMap),
+            icon: Icon(_showMap ? Icons.view_list : Icons.map_outlined),
+            tooltip: _showMap ? 'List view' : 'Map view',
+          ),
+          IconButton(
             onPressed: () => context.go('/list-accommodation'),
             icon: const Icon(Icons.add),
           ),
@@ -154,9 +164,44 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
             },
           ),
           if (!widget.roomsOnly) _buildListingTypeFilter(),
-          Expanded(child: _buildBody(context)),
+          if (_bbox != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Showing the selected map area')),
+                  TextButton(
+                    onPressed: () {
+                      _bbox = null;
+                      _load(reset: true);
+                    },
+                    child: const Text('Clear area'),
+                  ),
+                ],
+              ),
+            ),
+          if (_showMap)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Locations are approximate. Exact addresses are shared by the owner.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ),
+          Expanded(child: _showMap ? _buildMap() : _buildBody(context)),
         ],
       ),
+    );
+  }
+
+  Widget _buildMap() {
+    return ListingsMap(
+      items: _items,
+      onOpen: (a) => context.go('/accommodation/${a.id}'),
+      onSearchArea: (b) {
+        _bbox = '${b.south},${b.west},${b.north},${b.east}';
+        _load(reset: true);
+      },
     );
   }
 

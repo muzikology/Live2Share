@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live2share/core/config/map_config.dart';
 import 'package:live2share/core/models/accommodation.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/listings_map.dart';
 import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/features/accommodations/presentation/pages/accommodations_page.dart';
 
@@ -39,6 +41,36 @@ void main() {
     expect(legacy.isForSale, isFalse);
   });
 
+  test('Accommodation location is optional and parsed from strings or numbers', () {
+    expect(_listing(1).hasLocation, isFalse);
+    final located = Accommodation.fromJson(
+        {..._listing(1).toJson(), 'latitude': '-26.20', 'longitude': 28.04});
+    expect(located.hasLocation, isTrue);
+    expect(located.latitude, -26.2);
+  });
+
+  test('MapConfig has no tiles in release unless configured', () {
+    expect(MapConfig.resolve(template: '', attribution: '', isRelease: true).isAvailable, isFalse);
+    expect(MapConfig.resolve(template: '', attribution: '', isRelease: false).isAvailable, isTrue);
+    final c = MapConfig.resolve(template: 'https://t/{z}/{x}/{y}.png', attribution: 'X', isRelease: true);
+    expect(c.isAvailable, isTrue);
+    expect(c.attribution, 'X');
+  });
+
+  testWidgets('map shows a fallback when tiles are not configured', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ListingsMap(
+          items: [_listing(1)],
+          onOpen: (_) {},
+          onSearchArea: (_) {},
+          config: const MapConfig(tileUrlTemplate: null, attribution: ''),
+        ),
+      ),
+    ));
+    expect(find.textContaining('map is not available'), findsOneWidget);
+  });
+
   testWidgets('loads the next page on scroll and refetches when the type changes',
       (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
@@ -55,6 +87,7 @@ void main() {
       String? university,
       String? listingType,
       bool roomsOnly = false,
+      String? bbox,
       int limit = 20,
       int offset = 0,
     }) async {

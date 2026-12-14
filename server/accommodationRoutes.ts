@@ -6,6 +6,7 @@ import { eq, and, gte, lte, sql, or, isNull, inArray } from "drizzle-orm";
 import { authenticateToken, requireLandlord, requireTenant, optionalAuth, type AuthRequest } from "./auth";
 import { canSeePrivateListingData, isPubliclyVisible, redactListing } from "./listingPrivacy";
 import { positiveIntParam } from "./params";
+import { geocodeAddress } from "./geocoding";
 
 const router = Router();
 router.param("id", positiveIntParam);
@@ -28,6 +29,16 @@ function parseNumeric(value: unknown): number | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+// "south,west,north,east" in degrees; the viewport of a map.
+function parseBoundingBox(value: unknown) {
+  if (typeof value !== "string") return null;
+  const parts = value.split(",").map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isFinite(n))) return null;
+  const [south, west, north, east] = parts;
+  if (south < -90 || north > 90 || south > north || west < -180 || east > 180 || west > east) return null;
+  return { south, west, north, east };
 }
 
 function calculatePropertyMatchScore(property: any, profile: any): number {
@@ -128,9 +139,16 @@ router.get(["/search", "/"], optionalAuth, async (req: AuthRequest, res) => {
       eq(accommodations.listingStatus, "PUBLISHED"),
     ];
 
-    if (city) conditions.push(eq(accommodations.city, city));
+    if (city) conditions.push(sql`lower(${accommodations.city}) = ${city.toLowerCase()}`);
     if (province) conditions.push(eq(accommodations.province, province as string));
-    if (area) conditions.push(eq(accommodations.area, area));
+    if (area) conditions.push(sql`lower(${accommodations.area}) = ${area.toLowerCase()}`);
+    if (req.query.bbox !== undefined) {
+      const box = parseBoundingBox(req.query.bbox);
+      if (!box) return res.status(400).json({ message: "bbox must be south,west,north,east in valid degrees" });
+      conditions.push(sql`${accommodations.latitude} IS NOT NULL AND ${accommodations.longitude} IS NOT NULL`);
+      conditions.push(sql`round(${accommodations.latitude}::numeric, 2)::float8 BETWEEN ${box.south} AND ${box.north}`);
+      conditions.push(sql`round(${accommodations.longitude}::numeric, 2)::float8 BETWEEN ${box.west} AND ${box.east}`);
+    }
     if (accommodationType) conditions.push(eq(accommodations.accommodationType, accommodationType as string));
     if (req.query.roomsOnly === "true") {
       conditions.push(and(
@@ -162,8 +180,10 @@ router.get(["/search", "/"], optionalAuth, async (req: AuthRequest, res) => {
     const userLon = parseNumeric(longitude);
     const maxRadius = parseNumeric(radius);
     const hasPoint = userLat !== undefined && userLon !== undefined;
-    const latCol = sql`${accommodations.latitude}::float8`;
-    const lonCol = sql`${accommodations.longitude}::float8`;
+    // Spatial filters use the same ~1 km rounding as the public coordinates, so repeated
+    // narrow viewport/radius queries cannot be used to pinpoint an exact address.
+    const latCol = sql`round(${accommodations.latitude}::numeric, 2)::float8`;
+    const lonCol = sql`round(${accommodations.longitude}::numeric, 2)::float8`;
     const distanceExpr = hasPoint
       ? sql`(6371 * acos(least(1, greatest(-1, cos(radians(${userLat})) * cos(radians(${latCol})) * cos(radians(${lonCol}) - radians(${userLon})) + sin(radians(${userLat})) * sin(radians(${latCol}))))))`
       : null;
@@ -515,8 +535,8 @@ const accommodationFieldsSchema = z.object({
   city: z.string().min(2),
   province: z.string().min(2),
   postalCode: z.string().min(2),
-  latitude: z.number().optional().transform((value) => value === undefined ? undefined : String(value)),
-  longitude: z.number().optional().transform((value) => value === undefined ? undefined : String(value)),
+  latitude: z.number().min(-90).max(90).optional().transform((value) => value === undefined ? undefined : String(value)),
+  longitude: z.number().min(-180).max(180).optional().transform((value) => value === undefined ? undefined : String(value)),
   monthlyRent: z.union([z.number(), z.string()]).transform((value) => String(value)).optional(),
   listingType: z.enum(["RENT", "SALE"]).optional(),
   salePrice: z.union([z.number().positive(), z.string().regex(/^\d+(\.\d+)?$/)]).transform((value) => String(value)).optional(),
@@ -571,8 +591,13 @@ router.post("/", authenticateToken, requireLandlord, async (req: AuthRequest, re
       return res.status(400).json({ message: "Validation error", errors: [{ path: ["monthlyRent"], message: "monthlyRent is required for RENT listings" }] });
     }
 
+    const located = accommodationData.latitude === undefined || accommodationData.longitude === undefined
+      ? await geocodeAddress(`${accommodationData.address}, ${accommodationData.area}, ${accommodationData.city}, ${accommodationData.province}`)
+      : null;
+
     const insertionData = {
       ...accommodationData,
+      ...(located && { latitude: String(located.latitude), longitude: String(located.longitude) }),
       listingType,
       monthlyRent: accommodationData.monthlyRent ?? "0",
       salePrice: listingType === "SALE" ? accommodationData.salePrice : undefined,
@@ -621,6 +646,17 @@ router.put("/:id", authenticateToken, requireLandlord, async (req: AuthRequest, 
     // Only whitelisted, validated fields are applied; anything else in the body is ignored.
     const { availableFrom, ...changes } = accommodationFieldsSchema.partial().parse(req.body);
 
+    // A changed address invalidates old coordinates; re-resolve them when none were supplied.
+    const addressChanged = ["address", "area", "city", "province"].some(
+      key => (changes as any)[key] !== undefined && (changes as any)[key] !== (accommodation as any)[key]);
+    if (addressChanged && changes.latitude === undefined && changes.longitude === undefined) {
+      const merged = { ...accommodation, ...changes };
+      const located = await geocodeAddress(`${merged.address}, ${merged.area}, ${merged.city}, ${merged.province}`);
+      if (located) {
+        changes.latitude = String(located.latitude);
+        changes.longitude = String(located.longitude);
+      }
+    }
     const [updated] = await db.update(accommodations)
       .set({
         ...changes,
