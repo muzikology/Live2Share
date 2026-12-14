@@ -11,11 +11,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:live2share/core/storage/token_store.dart';
 import 'package:live2share/core/theme/app_theme.dart';
 import 'package:live2share/features/profile/presentation/pages/profile_page.dart';
+import 'package:live2share/features/home/presentation/pages/home_page.dart';
 import 'package:live2share/features/roommates/presentation/pages/roommate_profile_page.dart';
+import 'package:live2share/features/roommates/presentation/pages/roommate_matches_page.dart';
 import 'package:live2share/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,7 +48,82 @@ void main() {
     await tester.pumpWidget(const StudentShareApp());
 
     expect(find.text('Live2Share'), findsWidgets);
-    expect(find.text('Find your perfect accommodation'), findsOneWidget);
+    expect(find.text('Find your space.\nMeet your people.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'matching distinguishes access denial, outages, and empty results',
+      (tester) async {
+    final api = ApiService();
+    var status = 403;
+    Object body = {'message': 'This action requires tenant privileges'};
+    api.dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      expect(request.uri.path, '/api/roommates/potential');
+      final response =
+          Response(requestOptions: request, statusCode: status, data: body);
+      if (status == 200) {
+        handler.resolve(response);
+      } else {
+        handler.reject(DioException.badResponse(
+          statusCode: status,
+          requestOptions: request,
+          response: response,
+        ));
+      }
+    }));
+
+    Future<void> open(int visit) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [apiServiceProvider.overrideWithValue(api)],
+        child: MaterialApp(home: RoommateMatchesPage(key: ValueKey(visit))),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await open(1);
+    expect(find.text('Roommate matching is for renters'), findsOneWidget);
+    expect(find.byTooltip('Matching filters'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+
+    status = 500;
+    body = {'message': 'Failed to find potential roommates'};
+    await open(2);
+    expect(find.text('Could not load matches'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Check your connection and try again.'), findsNothing);
+
+    status = 200;
+    body = <Object>[];
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matches yet'), findsOneWidget);
+  });
+
+  testWidgets('tenant cannot open either create-listing link', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'user_data': '{"id":1,"firstName":"Test","userType":"tenant"}',
+    });
+    await TokenStore.instance.save('test-token');
+    final api = ApiService();
+    api.dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      handler.resolve(Response(requestOptions: request, data: {
+        'id': 1,
+        'firstName': 'Test',
+        'userType': 'tenant',
+      }));
+    }));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiServiceProvider.overrideWithValue(api)],
+      child: const StudentShareApp(),
+    ));
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(HomePage)));
+    for (final path in ['/list-accommodation', '/add-accommodation']) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.text('Add a property'), findsNothing);
+    }
   });
 
   test('legacy SharedPreferences token is migrated into the token store',

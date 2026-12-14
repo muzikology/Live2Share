@@ -1,21 +1,57 @@
 workflows:
+  ios-build-check:
+    name: iOS Build Check
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: 3.35.2
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Compile the iOS simulator app
+        script: flutter build ios --simulator --debug
+
   ios-release:
-    name: iOS Release
+    name: iOS Internal TestFlight
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.muzikology.live2share
-      flutter: stable
+      flutter: 3.35.2
       xcode: latest
       cocoapods: default
       groups:
         - live2share_api
     scripts:
+      - name: Verify the staging API and build number
+        script: |
+          set -euo pipefail
+          API_BASE_URL="${IOS_STAGING_API_BASE_URL:-}"
+          API_BASE_URL="${API_BASE_URL%/}"
+          if [[ ! "$API_BASE_URL" =~ ^https://[^/?#[:space:]]+(/[^?#[:space:]]*)?/api$ ]]; then
+            echo "Set IOS_STAGING_API_BASE_URL in live2share_api to the reachable HTTPS staging API URL ending in /api."
+            exit 1
+          fi
+          if ! curl --fail --silent --show-error --max-time 20 "$API_BASE_URL/health" |
+            grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then
+            echo "The staging API health check did not return status ok."
+            exit 1
+          fi
+          IOS_BUILD_NUMBER="${IOS_BUILD_NUMBER:-${PROJECT_BUILD_NUMBER:-}}"
+          if [[ ! "$IOS_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Set IOS_BUILD_NUMBER to a positive integer higher than the last uploaded build."
+            exit 1
+          fi
+          printf 'API_BASE_URL=%s\nIOS_BUILD_NUMBER=%s\n' "$API_BASE_URL" "$IOS_BUILD_NUMBER" >> "$CM_ENV"
       - name: Set up code signing settings on Xcode project
         script: |
-          xcode-project use-profiles
+          xcode-project use-profiles --custom-export-options='{"testFlightInternalTestingOnly": true}'
       - name: Get Flutter packages
         script: |
           flutter packages pub get
@@ -25,8 +61,11 @@ workflows:
       - name: Flutter build ipa
         script: |
           flutter build ipa --release \
-            --dart-define=API_BASE_URL=$API_BASE_URL \
-            --dart-define=GOOGLE_PLACES_API_KEY=$GOOGLE_PLACES_API_KEY
+            --export-options-plist="$HOME/export_options.plist" \
+            --build-number="$IOS_BUILD_NUMBER" \
+            --dart-define=APP_ENV=staging \
+            --dart-define="API_BASE_URL=$API_BASE_URL" \
+            --dart-define="GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}"
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -39,7 +78,6 @@ workflows:
           success: true
           failure: true
       app_store_connect:
-        # Uncomment when ready to publish to App Store
         api_key: $APP_STORE_CONNECT_PRIVATE_KEY
         # Key ID and Issuer ID are shown (not secret) on the App Store Connect
         # Users and Access > Integrations > App Store Connect API page.
@@ -48,8 +86,8 @@ workflows:
         key_id: 5VQCCAU76N
         issuer_id: ee974663-a073-4df8-853a-cc95cecb4363
         submit_to_testflight: false
-        # beta_groups:
-        #   - App Beta Testers
+        submit_to_app_store: false
+        # Add the processed build to an internal group in App Store Connect.
 
   android-release:
     name: Android Release

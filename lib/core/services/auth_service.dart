@@ -7,7 +7,7 @@ import 'dart:convert';
 class AuthService {
   final Dio _dio;
   static const String _userKey = 'user_data';
-  
+
   AuthService(this._dio);
 
   Future<Map<String, dynamic>> register({
@@ -47,7 +47,7 @@ class AuthService {
       }
 
       await _saveAuthData(token, user);
-      
+
       return user;
     } on DioException catch (e) {
       throw _handleError(e);
@@ -75,7 +75,7 @@ class AuthService {
       }
 
       await _saveAuthData(token, user);
-      
+
       return user;
     } on DioException catch (e) {
       throw _handleError(e);
@@ -93,7 +93,8 @@ class AuthService {
     }
   }
 
-  Future<void> resetPassword({required String token, required String newPassword}) async {
+  Future<void> resetPassword(
+      {required String token, required String newPassword}) async {
     try {
       await _dio.post(
         '/auth/reset-password',
@@ -109,7 +110,9 @@ class AuthService {
   Future<Map<String, dynamic>> sendVerificationEmail() async {
     try {
       final response = await _dio.post('/auth/send-verification-email');
-      return response.data is Map<String, dynamic> ? response.data : <String, dynamic>{};
+      return response.data is Map<String, dynamic>
+          ? response.data
+          : <String, dynamic>{};
     } on DioException catch (e) {
       throw _handleError(e);
     }
@@ -139,8 +142,12 @@ class AuthService {
     if (userJson != null) {
       return json.decode(userJson);
     }
+
     return null;
   }
+
+  static bool canManageListings(Object? role) =>
+      role == 'landlord' || role == 'agent' || role == 'admin';
 
   Future<bool> isAuthenticated() async {
     final token = await getToken();
@@ -151,11 +158,11 @@ class AuthService {
     try {
       final response = await _dio.get('/auth/me');
       final user = response.data;
-      
+
       // Update stored user data
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_userKey, json.encode(user));
-      
+
       return user;
     } on DioException catch (e) {
       throw _handleError(e);
@@ -167,7 +174,7 @@ class AuthService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_userKey, json.encode(user));
       await TokenStore.instance.save(token);
-      
+
       // Set token in Dio headers for future requests
       _dio.options.headers['Authorization'] = 'Bearer $token';
     } catch (e) {
@@ -181,7 +188,8 @@ class AuthService {
       try {
         final data = e.response?.data;
         if (data is Map<String, dynamic>) {
-          final message = data['message'] ?? data['error'] ?? 'An error occurred';
+          final message =
+              data['message'] ?? data['error'] ?? 'An error occurred';
           return message;
         } else if (data is String) {
           return data;

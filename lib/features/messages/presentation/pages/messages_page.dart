@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:live2share/core/widgets/marketplace_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/models.dart';
@@ -33,7 +34,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     try {
       final apiService = ref.read(apiServiceProvider);
       final response = await apiService.dio.get('/messages/conversations');
-      
+
       setState(() {
         _conversations = (response.data as List)
             .map((json) => Conversation.fromJson(json))
@@ -53,55 +54,65 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Messages'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh messages',
+            onPressed: _isLoading ? null : _loadConversations,
+            icon: const Icon(Icons.refresh_rounded),
+          )
+        ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _errorMessage != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline, size: 64, color: Colors.red),
-                      const SizedBox(height: 16),
-                      Text(_errorMessage!),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: _loadConversations,
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                )
-              : _conversations.isEmpty
-                  ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey),
-                          SizedBox(height: 16),
-                          Text('No messages yet'),
-                          SizedBox(height: 8),
-                          Text(
-                            'Start chatting with landlords or roommates',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _loadConversations,
-                      child: ListView.builder(
-                        itemCount: _conversations.length,
-                        itemBuilder: (context, index) {
-                          final conversation = _conversations[index];
-                          return _buildConversationTile(conversation);
-                        },
-                      ),
-                    ),
+      body: MarketWidth(
+        maxWidth: 760,
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _errorMessage != null
+                ? Center(
+                    child: MarketState(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Could not load your inbox',
+                        detail: 'Check your connection and try again.',
+                        actionLabel: 'Retry',
+                        onAction: _loadConversations),
+                  )
+                : _conversations.isEmpty
+                    ? Center(
+                        child: MarketState(
+                            icon: Icons.chat_bubble_outline,
+                            title: 'No messages yet',
+                            detail:
+                                'Start a conversation from a property or roommate profile.',
+                            actionLabel: 'Explore properties',
+                            onAction: () => context.go('/accommodations')))
+                    : RefreshIndicator(
+                        onRefresh: _loadConversations,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: _conversations.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return const Padding(
+                                padding: EdgeInsets.only(bottom: 14),
+                                child: MarketHeading(
+                                    title: 'Inbox',
+                                    detail:
+                                        'Your private conversations on Live2Share.'),
+                              );
+                            }
+                            return Card(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: _buildConversationTile(
+                                    _conversations[index - 1]));
+                          },
+                        )),
+      ),
     );
   }
 
   Widget _buildConversationTile(Conversation conversation) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return ListTile(
       leading: Stack(
         children: [
@@ -112,7 +123,9 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
                 : null,
             child: conversation.partner.profileImage == null
                 ? Text(
-                    conversation.partner.firstName.isNotEmpty ? conversation.partner.firstName[0] : '?',
+                    conversation.partner.firstName.isNotEmpty
+                        ? conversation.partner.firstName[0]
+                        : '?',
                     style: const TextStyle(fontSize: 20),
                   )
                 : null,
@@ -123,8 +136,8 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
               top: 0,
               child: Container(
                 padding: const EdgeInsets.all(4),
-                decoration: const BoxDecoration(
-                  color: Colors.red,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
                   shape: BoxShape.circle,
                 ),
                 constraints: const BoxConstraints(
@@ -133,8 +146,8 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
                 ),
                 child: Text(
                   '${conversation.unreadCount}',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: scheme.onPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -150,16 +163,16 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
             child: Text(
               conversation.partner.fullName,
               style: TextStyle(
-                fontWeight: conversation.unreadCount > 0 ? FontWeight.bold : FontWeight.normal,
+                fontWeight: conversation.unreadCount > 0
+                    ? FontWeight.bold
+                    : FontWeight.normal,
               ),
             ),
           ),
           Text(
-            timeago.format(conversation.lastMessage.createdAt, locale: 'en_short'),
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey[600],
-            ),
+            timeago.format(conversation.lastMessage.createdAt,
+                locale: 'en_short'),
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ),
@@ -168,12 +181,17 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontWeight: conversation.unreadCount > 0 ? FontWeight.w500 : FontWeight.normal,
-          color: conversation.unreadCount > 0 ? Colors.black87 : Colors.grey[600],
+          fontWeight: conversation.unreadCount > 0
+              ? FontWeight.w500
+              : FontWeight.normal,
+          color: conversation.unreadCount > 0
+              ? scheme.onSurface
+              : theme.textTheme.bodySmall?.color,
         ),
       ),
-      onTap: () {
-        context.push('/messages/conversation/${conversation.partnerId}');
+      onTap: () async {
+        await context.push('/messages/conversation/${conversation.partnerId}');
+        if (mounted) await _loadConversations();
       },
     );
   }

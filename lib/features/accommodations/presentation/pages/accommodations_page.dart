@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
 import 'package:live2share/core/services/listings_api.dart';
+import 'package:live2share/core/widgets/marketplace_ui.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/accommodation_card.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/listings_map.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/search_filters.dart';
@@ -16,6 +17,7 @@ typedef AccommodationFetcher = Future<AccommodationPage> Function({
   String? listingType,
   bool roomsOnly,
   String? bbox,
+  String? sortBy,
   int limit,
   int offset,
 });
@@ -42,10 +44,12 @@ class AccommodationsPage extends StatefulWidget {
   const AccommodationsPage({
     super.key,
     this.roomsOnly = false,
+    this.initialLocation,
     this.fetcher = ListingsApi.getAccommodations,
   });
 
   final bool roomsOnly;
+  final String? initialLocation;
 
   /// Overridable so tests can supply pages without a server.
   final AccommodationFetcher fetcher;
@@ -62,6 +66,7 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
   SearchFilters? _filters;
   String? _listingType; // null = all, otherwise RENT or SALE
   String? _bbox; // south,west,north,east of a "search this area" request
+  String? _sortBy;
   bool _showMap = false;
   int _total = 0;
   bool _loading = false;
@@ -74,6 +79,7 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
   @override
   void initState() {
     super.initState();
+    _filters = SearchFilters(location: widget.initialLocation);
     _scroll.addListener(_onScroll);
     _load(reset: true);
   }
@@ -85,7 +91,10 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
   }
 
   void _onScroll() {
-    if (_scroll.position.extentAfter < 300 && _hasMore && !_loading && _error == null) {
+    if (_scroll.position.extentAfter < 300 &&
+        _hasMore &&
+        !_loading &&
+        _error == null) {
       _load();
     }
   }
@@ -102,19 +111,29 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
       _error = null;
     });
     try {
-      final page = await widget.fetcher(
-        city: _filters?.location,
-        accommodationType: _filters?.accommodationType,
-        minRent: _filters?.minRent,
-        maxRent: _filters?.maxRent,
-        availableRooms: _filters?.availableRooms,
-        university: _filters?.university,
-        listingType: _listingType,
-        roomsOnly: widget.roomsOnly,
-        bbox: _bbox,
-        limit: _pageSize,
-        offset: _items.length,
-      );
+      final location = _filters?.location;
+      Future<AccommodationPage> search(String? city) => widget.fetcher(
+            city: city,
+            accommodationType: _filters?.accommodationType,
+            minRent: _filters?.minRent,
+            maxRent: _filters?.maxRent,
+            availableRooms: _filters?.availableRooms,
+            university: _filters?.university,
+            listingType: widget.roomsOnly ? 'RENT' : _listingType,
+            roomsOnly: widget.roomsOnly,
+            bbox: _bbox,
+            sortBy: _sortBy,
+            limit: _pageSize,
+            offset: _items.length,
+          );
+      var page = await search(location);
+      if (!mounted || generation != _generation) return;
+      if (page.total == 0 &&
+          location != null &&
+          !location.contains(',') &&
+          location.toLowerCase() != 'johannesburg') {
+        page = await search('$location, Johannesburg');
+      }
       if (!mounted || generation != _generation) return;
       setState(() {
         _items.addAll(page.items);
@@ -149,48 +168,68 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
             icon: Icon(_showMap ? Icons.view_list : Icons.map_outlined),
             tooltip: _showMap ? 'List view' : 'Map view',
           ),
-          IconButton(
-            onPressed: () => context.go('/list-accommodation'),
-            icon: const Icon(Icons.add),
-          ),
+          if (!widget.roomsOnly)
+            PopupMenuButton<String>(
+              tooltip: 'Sort properties',
+              icon: const Icon(Icons.sort_rounded),
+              initialValue: _sortBy ?? 'relevance',
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                    value: 'relevance', child: Text('Recommended order')),
+                PopupMenuItem(value: 'newest', child: Text('Newest first')),
+                PopupMenuItem(
+                    value: 'price_asc', child: Text('Price: low to high')),
+                PopupMenuItem(
+                    value: 'price_desc', child: Text('Price: high to low')),
+              ],
+              onSelected: (value) {
+                _sortBy = value;
+                _load(reset: true);
+              },
+            ),
         ],
       ),
-      body: Column(
-        children: [
-          SearchFiltersWidget(
-            onFiltersChanged: (filters) {
-              _filters = filters;
-              _load(reset: true);
-            },
-          ),
-          if (!widget.roomsOnly) _buildListingTypeFilter(),
-          if (_bbox != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  const Expanded(child: Text('Showing the selected map area')),
-                  TextButton(
-                    onPressed: () {
-                      _bbox = null;
-                      _load(reset: true);
-                    },
-                    child: const Text('Clear area'),
+      body: MarketWidth(
+          maxWidth: 860,
+          child: Column(
+            children: [
+              SearchFiltersWidget(
+                initialLocation: widget.initialLocation,
+                roomsOnly: widget.roomsOnly,
+                onFiltersChanged: (filters) {
+                  _filters = filters;
+                  _load(reset: true);
+                },
+              ),
+              if (!widget.roomsOnly) _buildListingTypeFilter(),
+              if (_bbox != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                          child: Text('Showing the selected map area')),
+                      TextButton(
+                        onPressed: () {
+                          _bbox = null;
+                          _load(reset: true);
+                        },
+                        child: const Text('Clear area'),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          if (_showMap)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Locations are approximate. Exact addresses are shared by the owner.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-            ),
-          Expanded(child: _showMap ? _buildMap() : _buildBody(context)),
-        ],
-      ),
+                ),
+              if (_showMap)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'Locations are approximate. Exact addresses are shared by the owner.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+              Expanded(child: _showMap ? _buildMap() : _buildBody(context)),
+            ],
+          )),
     );
   }
 
@@ -226,16 +265,8 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
 
   Widget _buildBody(BuildContext context) {
     if (_items.isEmpty && _loading) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Finding places for you...'),
-          ],
-        ),
-      );
+      return const Padding(
+          padding: EdgeInsets.all(16), child: MarketSkeleton());
     }
 
     if (_items.isEmpty && _error != null) {
@@ -250,8 +281,8 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 8),
-            Text(
-              _error.toString(),
+            const Text(
+              'Check your connection and try again.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.grey),
             ),
@@ -315,6 +346,7 @@ class _AccommodationsPageState extends State<AccommodationsPage> {
             padding: const EdgeInsets.only(bottom: 16),
             child: AccommodationCard(
               accommodation: accommodation,
+              roomsOnly: widget.roomsOnly,
               onTap: () => context.go('/accommodation/${accommodation.id}'),
             ),
           );

@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live2share/core/models/application.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:live2share/core/storage/token_store.dart';
+import 'package:live2share/core/theme/app_theme.dart';
 import 'package:live2share/features/applications/presentation/pages/applications_page.dart';
 import 'package:live2share/features/applications/presentation/pages/listing_applications_page.dart';
+import 'package:live2share/features/applications/presentation/widgets/application_status_chip.dart';
 
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.handler);
@@ -49,6 +52,33 @@ void main() {
     await TokenStore.instance.save('tok');
   });
   tearDown(() => dio.httpClientAdapter = original);
+
+  testWidgets('application status labels remain readable in both themes',
+      (tester) async {
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: Wrap(children: [
+            for (final status in ApplicationStatus.values)
+              ApplicationStatusChip(status: status),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      for (final chip in tester.widgetList<Chip>(find.byType(Chip))) {
+        final label = chip.label as Text;
+        final ink = label.style!.color!.computeLuminance();
+        final paper = chip.backgroundColor!.computeLuminance();
+        final contrast = ink > paper
+            ? (ink + 0.05) / (paper + 0.05)
+            : (paper + 0.05) / (ink + 0.05);
+        expect(contrast, greaterThanOrEqualTo(4.5),
+            reason: '${label.data} in ${theme.brightness.name} mode');
+      }
+    }
+  });
 
   testWidgets('applicant sees status and can cancel an active application',
       (tester) async {
@@ -134,7 +164,8 @@ void main() {
     expect(find.text('Approve'), findsNothing);
   });
 
-  testWidgets('a conflict from the server is shown to the user', (tester) async {
+  testWidgets('a conflict from the server is shown to the user',
+      (tester) async {
     final adapter = _Adapter((o) {
       if (o.method == 'PATCH') {
         return (409, {'message': 'This listing has no available rooms'});

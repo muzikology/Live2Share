@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 /// Neutral, calm palette with a single muted teal accent.
 class AppTheme {
-  static const Color primaryColor = Color(0xFF2E6B5E);
-  static const Color secondaryColor = Color(0xFFC98B5A);
-  static const Color surfaceColor = Color(0xFFF8F7F4);
+  static const Color primaryColor = Color(0xFF123C36);
+  static const Color tealColor = Color(0xFF159B83);
+  static const Color tealTint = Color(0xFFDDF2EC);
+  static const Color secondaryColor = Color(0xFFE9B978);
+  static const Color surfaceColor = Color(0xFFF6F5F0);
   static const Color successColor = Color(0xFF2E7D5B);
   static const Color warningColor = Color(0xFFB7791F);
-  static const Color errorColor = Color(0xFFB3413E);
-  static const Color inkColor = Color(0xFF1F2623);
-  static const Color mutedColor = Color(0xFF6B726E);
-  static const Color borderColor = Color(0xFFE5E4DF);
+  static const Color errorAccent = Color(0xFFC84C4C);
+  static const Color errorColor = Color(0xFFAB3838);
+  static const Color inkColor = Color(0xFF172421);
+  static const Color mutedColor = Color(0xFF53655D);
+  static const Color borderColor = Color(0xFFE7EAE7);
 
   static const _transitions = PageTransitionsTheme(builders: {
     TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
@@ -21,7 +24,7 @@ class AppTheme {
   });
 
   static TextTheme _textTheme(TextTheme base, Color ink, Color muted) {
-    return base
+    final theme = base
         .copyWith(
           displaySmall: base.displaySmall?.copyWith(
               fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1),
@@ -34,10 +37,28 @@ class AppTheme {
           titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w600),
           bodyLarge: base.bodyLarge?.copyWith(height: 1.5),
           bodyMedium: base.bodyMedium?.copyWith(height: 1.45),
-          bodySmall: base.bodySmall?.copyWith(color: muted, height: 1.4),
+          bodySmall: base.bodySmall?.copyWith(height: 1.4),
           labelLarge: base.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         )
-        .apply(bodyColor: ink, displayColor: ink);
+        .apply(fontFamily: 'Inter', bodyColor: ink, displayColor: ink);
+    TextStyle? heading(TextStyle? style) => style?.copyWith(
+          fontFamily: 'Manrope',
+          fontVariations: [
+            FontVariation(
+                'wght', (style.fontWeight ?? FontWeight.w600).value.toDouble()),
+          ],
+        );
+    return theme.copyWith(
+      displayLarge: heading(theme.displayLarge),
+      displayMedium: heading(theme.displayMedium),
+      displaySmall: heading(theme.displaySmall),
+      headlineLarge: heading(theme.headlineLarge),
+      headlineMedium: heading(theme.headlineMedium),
+      headlineSmall: heading(theme.headlineSmall),
+      titleLarge: heading(theme.titleLarge),
+      titleMedium: heading(theme.titleMedium),
+      bodySmall: theme.bodySmall?.copyWith(color: muted),
+    );
   }
 
   static ThemeData get lightTheme {
@@ -46,24 +67,30 @@ class AppTheme {
       brightness: Brightness.light,
     ).copyWith(
       primary: primaryColor,
+      onPrimary: Colors.white,
+      primaryContainer: tealTint,
+      onPrimaryContainer: inkColor,
       secondary: secondaryColor,
+      onSecondary: inkColor,
       surface: surfaceColor,
       onSurface: inkColor,
       outline: borderColor,
       outlineVariant: borderColor,
       error: errorColor,
+      onError: Colors.white,
       surfaceContainerLowest: Colors.white,
       surfaceContainerLow: const Color(0xFFF3F2EE),
       surfaceContainer: const Color(0xFFEFEEE9),
     );
     final base = ThemeData(brightness: Brightness.light, useMaterial3: true);
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final shape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: surfaceColor,
-      fontFamily: 'Inter',
+      fontFamily: 'Manrope',
       textTheme: _textTheme(base.textTheme, inkColor, mutedColor),
       pageTransitionsTheme: _transitions,
       dividerTheme:
@@ -108,8 +135,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
           shape: shape,
-          textStyle:
-              const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -118,8 +144,7 @@ class AppTheme {
           minimumSize: const Size(48, 48),
           side: const BorderSide(color: borderColor),
           shape: shape,
-          textStyle:
-              const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -227,13 +252,17 @@ class AppTheme {
       brightness: Brightness.dark,
     ).copyWith(
       primary: accent,
+      onPrimary: bg,
+      primaryContainer: const Color(0xFF243630),
+      onPrimaryContainer: const Color(0xFFEDEFEC),
       secondary: secondaryColor,
       surface: bg,
       outline: line,
       outlineVariant: line,
     );
     final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final shape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
 
     return ThemeData(
       useMaterial3: true,

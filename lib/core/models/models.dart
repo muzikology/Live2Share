@@ -112,6 +112,8 @@ class Accommodation {
   final double? latitude;
   final double? longitude;
   final double monthlyRent;
+  final String listingType;
+  final double? salePrice;
   final double? deposit;
   final bool utilitiesIncluded;
   final double? utilitiesCost;
@@ -159,6 +161,8 @@ class Accommodation {
     this.latitude,
     this.longitude,
     required this.monthlyRent,
+    this.listingType = 'RENT',
+    this.salePrice,
     this.deposit,
     required this.utilitiesIncluded,
     this.utilitiesCost,
@@ -214,6 +218,8 @@ class Accommodation {
       monthlyRent: double.parse(json['monthlyRent']?.toString() ??
           json['monthly_rent']?.toString() ??
           '0'),
+      listingType: json['listingType'] as String? ?? 'RENT',
+      salePrice: double.tryParse('${json['salePrice'] ?? ''}'),
       deposit: json['deposit'] != null
           ? double.parse(json['deposit'].toString())
           : null,
@@ -278,7 +284,12 @@ class Accommodation {
     );
   }
 
-  String get priceDisplay => 'R${monthlyRent.toStringAsFixed(0)}/month';
+  bool get isForSale => listingType == 'SALE';
+  String get priceDisplay => isForSale
+      ? salePrice == null
+          ? 'Price on request'
+          : 'R${salePrice!.toStringAsFixed(0)}'
+      : 'R${monthlyRent.toStringAsFixed(0)}/month';
   String get locationDisplay => '$area, $city';
 }
 

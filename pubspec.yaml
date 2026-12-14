@@ -66,6 +66,14 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    # Inter is licensed under the SIL OFL 1.1 (see assets/fonts/Inter-OFL.txt).
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
 
 flutter_launcher_icons:
   android: true

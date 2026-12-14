@@ -43,7 +43,9 @@ class ListingsApi {
 
   static String _message(Response<dynamic> r, String fallback) {
     final body = r.data;
-    if (body is Map && body['message'] is String) return body['message'] as String;
+    if (body is Map && body['message'] is String) {
+      return body['message'] as String;
+    }
     return fallback;
   }
 
@@ -72,33 +74,40 @@ class ListingsApi {
     String? listingType,
     bool roomsOnly = false,
     String? bbox,
+    String? sortBy,
     int limit = 20,
     int offset = 0,
   }) async {
     try {
-      final response = await _send('GET', '/accommodations/search', query: _query({
-        'roomsOnly': roomsOnly ? 'true' : null,
-        'bbox': bbox,
-        'city': city,
-        'province': province,
-        'area': area,
-        'accommodationType': accommodationType,
-        'minRent': minRent,
-        'maxRent': maxRent,
-        'minRooms': availableRooms,
-        'university': university,
-        'listingType': listingType,
-        'limit': limit,
-        'offset': offset,
-      }));
+      final response = await _send('GET', '/accommodations/search',
+          query: _query({
+            'roomsOnly': roomsOnly ? 'true' : null,
+            'bbox': bbox,
+            'sortBy': sortBy,
+            'city': city,
+            'province': province,
+            'area': area,
+            'accommodationType': accommodationType,
+            'minRent': minRent,
+            'maxRent': maxRent,
+            'minRooms': availableRooms,
+            'university': university,
+            'listingType': listingType,
+            'limit': limit,
+            'offset': offset,
+          }));
       if (!_ok(response)) {
-        throw Exception('Failed to load accommodations: ${response.statusCode}');
+        throw Exception(
+            'Failed to load accommodations: ${response.statusCode}');
       }
       final body = response.data;
       // The /search endpoint returns {total, results}.
-      final List<dynamic> data = body is Map ? (body['results'] ?? const []) : body;
+      final List<dynamic> data =
+          body is Map ? (body['results'] ?? const []) : body;
       final items = data.map((j) => Accommodation.fromJson(j)).toList();
-      final total = body is Map && body['total'] is int ? body['total'] as int : items.length;
+      final total = body is Map && body['total'] is int
+          ? body['total'] as int
+          : items.length;
       return AccommodationPage(items: items, total: total);
     } catch (e) {
       throw Exception('Failed to load accommodations: $e');
@@ -109,14 +118,35 @@ class ListingsApi {
     try {
       final response = await _send('GET', '/accommodations/$id');
       if (_ok(response)) return Accommodation.fromJson(response.data);
-      if (response.statusCode == 404) throw Exception('Accommodation not found');
+      if (response.statusCode == 404) {
+        throw Exception('Accommodation not found');
+      }
       throw Exception('Failed to load accommodation: ${response.statusCode}');
     } catch (e) {
       throw Exception('Failed to load accommodation: $e');
     }
   }
 
-  static Future<Accommodation> createAccommodation(Map<String, dynamic> data) async {
+  static Future<List<Accommodation>> getSavedListings() async {
+    final response = await _send('GET', '/accommodations/user/favorites');
+    if (!_ok(response)) {
+      throw Exception(_message(response, 'Could not load saved properties'));
+    }
+    return (response.data as List)
+        .map((item) => Accommodation.fromJson(item))
+        .toList();
+  }
+
+  static Future<bool> toggleSavedListing(int id) async {
+    final response = await _send('POST', '/accommodations/$id/favorite');
+    if (!_ok(response)) {
+      throw Exception(_message(response, 'Could not change saved property'));
+    }
+    return (response.data as Map)['isFavorite'] == true;
+  }
+
+  static Future<Accommodation> createAccommodation(
+      Map<String, dynamic> data) async {
     try {
       final response = await _send('POST', '/accommodations', data: data);
       if (_ok(response)) return Accommodation.fromJson(response.data);
@@ -129,7 +159,8 @@ class ListingsApi {
 
   static Future<List<StudentUser>> getRoommates(int accommodationId) async {
     try {
-      final response = await _send('GET', '/accommodations/$accommodationId/roommates');
+      final response =
+          await _send('GET', '/accommodations/$accommodationId/roommates');
       if (!_ok(response)) {
         throw Exception('Failed to load roommates: ${response.statusCode}');
       }
@@ -158,7 +189,9 @@ class ListingsApi {
         'status': 'pending',
         if (roomId != null) 'roomId': roomId,
       });
-      if (response.statusCode == 201) return Application.fromJson(response.data);
+      if (response.statusCode == 201) {
+        return Application.fromJson(response.data);
+      }
       throw Exception(_message(
           response, 'Failed to create application: ${response.statusCode}'));
     } catch (e) {
@@ -166,7 +199,8 @@ class ListingsApi {
     }
   }
 
-  static Future<void> reportListing(int listingId, String reason, {String? details}) async {
+  static Future<void> reportListing(int listingId, String reason,
+      {String? details}) async {
     final response = await _send('POST', '/reports', data: {
       'targetType': 'listing',
       'targetId': listingId,
@@ -174,47 +208,62 @@ class ListingsApi {
       if (details != null) 'details': details,
     });
     if (response.statusCode == 201) return;
-    throw Exception(_message(response, 'Failed to submit report: ${response.statusCode}'));
+    throw Exception(
+        _message(response, 'Failed to submit report: ${response.statusCode}'));
   }
 
   static Future<void> blockUser(int userId) async {
     final response = await _send('POST', '/blocks', data: {'userId': userId});
     if (response.statusCode == 201) return;
-    throw Exception(_message(response, 'Failed to block user: ${response.statusCode}'));
+    throw Exception(
+        _message(response, 'Failed to block user: ${response.statusCode}'));
   }
 
   static Future<LandlordSummary> getLandlordSummary() async {
     final response = await _send('GET', '/landlord/summary');
     if (!_ok(response)) {
-      throw Exception(_message(response, 'Failed to load summary: ${response.statusCode}'));
+      throw Exception(
+          _message(response, 'Failed to load summary: ${response.statusCode}'));
     }
     return LandlordSummary.fromJson(response.data as Map<String, dynamic>);
   }
 
   static Future<List<Room>> getRooms(int accommodationId) async {
-    final response = await _send('GET', '/accommodations/$accommodationId/rooms');
+    final response =
+        await _send('GET', '/accommodations/$accommodationId/rooms');
     if (!_ok(response)) {
-      throw Exception(_message(response, 'Failed to load rooms: ${response.statusCode}'));
+      throw Exception(
+          _message(response, 'Failed to load rooms: ${response.statusCode}'));
     }
     return (response.data as List).map((j) => Room.fromJson(j)).toList();
   }
 
-  static Future<Room> createRoom(int accommodationId, Map<String, dynamic> data) async {
-    final response = await _send('POST', '/accommodations/$accommodationId/rooms', data: data);
+  static Future<Room> createRoom(
+      int accommodationId, Map<String, dynamic> data) async {
+    final response = await _send(
+        'POST', '/accommodations/$accommodationId/rooms',
+        data: data);
     if (response.statusCode == 201) return Room.fromJson(response.data);
-    throw Exception(_message(response, 'Failed to add room: ${response.statusCode}'));
+    throw Exception(
+        _message(response, 'Failed to add room: ${response.statusCode}'));
   }
 
-  static Future<Room> updateRoom(int accommodationId, int roomId, Map<String, dynamic> data) async {
-    final response = await _send('PUT', '/accommodations/$accommodationId/rooms/$roomId', data: data);
+  static Future<Room> updateRoom(
+      int accommodationId, int roomId, Map<String, dynamic> data) async {
+    final response = await _send(
+        'PUT', '/accommodations/$accommodationId/rooms/$roomId',
+        data: data);
     if (_ok(response)) return Room.fromJson(response.data);
-    throw Exception(_message(response, 'Failed to update room: ${response.statusCode}'));
+    throw Exception(
+        _message(response, 'Failed to update room: ${response.statusCode}'));
   }
 
   static Future<void> deleteRoom(int accommodationId, int roomId) async {
-    final response = await _send('DELETE', '/accommodations/$accommodationId/rooms/$roomId');
+    final response =
+        await _send('DELETE', '/accommodations/$accommodationId/rooms/$roomId');
     if (!_ok(response)) {
-      throw Exception(_message(response, 'Failed to delete room: ${response.statusCode}'));
+      throw Exception(
+          _message(response, 'Failed to delete room: ${response.statusCode}'));
     }
   }
 
@@ -252,7 +301,8 @@ class ListingsApi {
     String status, {
     String? reason,
   }) async {
-    final response = await _send('PATCH', '/applications/$applicationId/status', data: {
+    final response =
+        await _send('PATCH', '/applications/$applicationId/status', data: {
       'status': status,
       if (reason != null && reason.isNotEmpty) 'reason': reason,
     });
@@ -272,7 +322,8 @@ class ListingsApi {
         throw Exception('Please log in to manage tenant preferences');
       }
       if (response.statusCode == 404) return <String, dynamic>{};
-      throw Exception('Failed to fetch tenant preferences: ${response.statusCode}');
+      throw Exception(
+          'Failed to fetch tenant preferences: ${response.statusCode}');
     } catch (e) {
       throw Exception('Failed to fetch tenant preferences: $e');
     }
@@ -306,18 +357,20 @@ class ListingsApi {
     bool? pets,
   }) async {
     try {
-      final response = await _send('GET', '/accommodations/matches', query: _query({
-        'city': city,
-        'suburbs': suburbs,
-        'maxBudget': maxBudget,
-        'bedrooms': minBedrooms,
-        'needsParking': needsParking,
-        'fibreRequired': fibreRequired,
-        'furnishedRequired': furnishedRequired,
-        'pets': pets,
-      }));
+      final response = await _send('GET', '/accommodations/matches',
+          query: _query({
+            'city': city,
+            'suburbs': suburbs,
+            'maxBudget': maxBudget,
+            'bedrooms': minBedrooms,
+            'needsParking': needsParking,
+            'fibreRequired': fibreRequired,
+            'furnishedRequired': furnishedRequired,
+            'pets': pets,
+          }));
       if (_ok(response)) {
-        final matches = (response.data['matches'] as List?) ?? const <dynamic>[];
+        final matches =
+            (response.data['matches'] as List?) ?? const <dynamic>[];
         return matches
             .map((m) => AccommodationMatch.fromJson(m as Map<String, dynamic>))
             .toList();
@@ -373,7 +426,8 @@ class ListingsApi {
       final response =
           await _send('GET', '/accommodations/$accommodationId/tenant-matches');
       if (_ok(response)) {
-        final matches = (response.data['matches'] as List?) ?? const <dynamic>[];
+        final matches =
+            (response.data['matches'] as List?) ?? const <dynamic>[];
         return matches
             .map((m) => TenantMatch.fromJson(m as Map<String, dynamic>))
             .toList();
@@ -382,7 +436,8 @@ class ListingsApi {
         throw Exception('Please log in to view tenant matches');
       }
       if (response.statusCode == 403) {
-        throw Exception("You do not have access to this listing's tenant matches");
+        throw Exception(
+            "You do not have access to this listing's tenant matches");
       }
       throw Exception(_message(response, 'Failed to load tenant matches'));
     } catch (e) {

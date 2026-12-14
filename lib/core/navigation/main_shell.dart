@@ -10,10 +10,12 @@ class _Destination {
 }
 
 const _destinations = [
-  _Destination('Explore', Icons.explore_outlined, Icons.explore, '/accommodations'),
-  _Destination('Rooms', Icons.bed_outlined, Icons.bed, '/accommodations?rooms=true'),
+  _Destination('Explore', Icons.explore_outlined, Icons.explore, '/'),
+  _Destination(
+      'Rooms', Icons.bed_outlined, Icons.bed, '/accommodations?rooms=true'),
   _Destination('Matches', Icons.people_outline, Icons.people, '/roommates'),
-  _Destination('Messages', Icons.chat_bubble_outline, Icons.chat_bubble, '/messages'),
+  _Destination(
+      'Messages', Icons.chat_bubble_outline, Icons.chat_bubble, '/messages'),
   _Destination('Profile', Icons.person_outline, Icons.person, '/profile'),
 ];
 
@@ -42,7 +44,12 @@ class MainShell extends StatelessWidget {
       body: child,
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
-        onDestinationSelected: (i) => context.go(_destinations[i].location),
+        onDestinationSelected: (i) {
+          final location = _destinations[i].location;
+          if (GoRouterState.of(context).uri.toString() != location) {
+            context.go(location);
+          }
+        },
         destinations: [
           for (final d in _destinations)
             NavigationDestination(

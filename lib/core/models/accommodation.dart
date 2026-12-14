@@ -20,6 +20,8 @@ class Accommodation {
   final bool hasWifi;
   final bool hasParking;
   final bool petsAllowed;
+  final bool? furnished;
+  final bool isShared;
   final List<String> images;
   final List<String> amenities;
   final List<String> nearbyUniversities;
@@ -52,6 +54,8 @@ class Accommodation {
     required this.hasWifi,
     required this.hasParking,
     required this.petsAllowed,
+    this.furnished,
+    this.isShared = false,
     required this.images,
     required this.amenities,
     required this.nearbyUniversities,
@@ -77,15 +81,22 @@ class Accommodation {
       longitude: double.tryParse('${json['longitude'] ?? ''}'),
       monthlyRent: double.parse(json['monthlyRent'].toString()),
       listingType: (json['listingType'] as String?) ?? 'RENT',
-      salePrice: json['salePrice'] != null ? double.tryParse(json['salePrice'].toString()) : null,
-      deposit: json['deposit'] != null ? double.parse(json['deposit'].toString()) : null,
-      accommodationType: AccommodationType.fromString(json['accommodationType'] as String),
+      salePrice: json['salePrice'] != null
+          ? double.tryParse(json['salePrice'].toString())
+          : null,
+      deposit: json['deposit'] != null
+          ? double.parse(json['deposit'].toString())
+          : null,
+      accommodationType:
+          AccommodationType.fromString(json['accommodationType'] as String),
       totalRooms: json['totalRooms'] as int,
       availableRooms: json['availableRooms'] as int,
       bathrooms: json['bathrooms'] as int,
       hasWifi: json['hasWifi'] as bool,
       hasParking: json['hasParking'] as bool,
       petsAllowed: json['petsAllowed'] as bool,
+      furnished: json['furnished'] as bool?,
+      isShared: json['isShared'] == true,
       images: List<String>.from(json['images'] ?? []),
       amenities: List<String>.from(json['amenities'] ?? []),
       nearbyUniversities: List<String>.from(json['nearbyUniversities'] ?? []),
@@ -173,7 +184,9 @@ class AccommodationMatch {
     final accommodationJson = json['accommodation'] ?? json;
     return AccommodationMatch(
       accommodation: Accommodation.fromJson(accommodationJson),
-      matchScore: int.tryParse((json['matchScore'] ?? json['score'] ?? '0').toString()) ?? 0,
+      matchScore: int.tryParse(
+              (json['matchScore'] ?? json['score'] ?? '0').toString()) ??
+          0,
     );
   }
 }
@@ -237,4 +250,3 @@ class TenantMatch {
     );
   }
 }
-

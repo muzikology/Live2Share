@@ -596,7 +596,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     const SizedBox(height: 24),
                   ],
 
-                  if (!isTenant) ...[
+                  if (AuthService.canManageListings(user.userType)) ...[
                     _buildSectionTitle('Manage your properties'),
                     Card(
                       child: Column(
@@ -618,10 +618,38 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ],
 
                   // Account Actions
-                  _buildSectionTitle('Account'),
+                  _buildSectionTitle('Account and privacy'),
                   Card(
                     child: Column(
                       children: [
+                        _shortcut(
+                            Icons.bookmark_border,
+                            'Saved properties',
+                            'Return to properties you have saved',
+                            '/saved-properties'),
+                        _shortcut(
+                            Icons.notifications_outlined,
+                            'Email preferences',
+                            'Choose which updates to receive',
+                            '/email-settings'),
+                        ListTile(
+                          leading: const Icon(Icons.shield_outlined),
+                          title: const Text('What other people can see'),
+                          subtitle: const Text(
+                              'Profile visibility and private contact details'),
+                          onTap: () => showModalBottomSheet<void>(
+                            context: context,
+                            builder: (context) => const SafeArea(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(24, 16, 24, 32),
+                                child: Text(
+                                    'Other members can see your public profile and shared preferences. '
+                                    'Your contact details are not part of the public profile. '
+                                    'Use in-app messages to decide what you want to share.'),
+                              ),
+                            ),
+                          ),
+                        ),
                         ListTile(
                           leading: const Icon(Icons.logout, color: Colors.red),
                           title: const Text('Logout',

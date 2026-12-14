@@ -1,36 +1,35 @@
 import 'package:flutter/material.dart';
-import 'package:live2share/features/accommodations/presentation/pages/accommodations_page.dart';
 import 'package:live2share/core/widgets/location_autocomplete_field.dart';
+import 'package:live2share/core/widgets/marketplace_ui.dart';
+import '../pages/accommodations_page.dart';
 
 class SearchFiltersWidget extends StatefulWidget {
-  final Function(SearchFilters?) onFiltersChanged;
-
   const SearchFiltersWidget({
     super.key,
     required this.onFiltersChanged,
+    this.initialLocation,
+    this.roomsOnly = false,
   });
+
+  final ValueChanged<SearchFilters?> onFiltersChanged;
+  final String? initialLocation;
+  final bool roomsOnly;
 
   @override
   State<SearchFiltersWidget> createState() => _SearchFiltersWidgetState();
 }
 
 class _SearchFiltersWidgetState extends State<SearchFiltersWidget> {
-  final _locationController = TextEditingController();
-  String? _selectedAccommodationType;
-  String? _selectedUniversity;
-  double? _minRent;
-  double? _maxRent;
-  int? _availableRooms;
-  bool _isExpanded = false;
+  late final _location = TextEditingController(text: widget.initialLocation);
+  SearchFilters _filters = const SearchFilters();
 
-  final List<String> _accommodationTypes = [
-    'house',
-    'apartment',
-    'commune',
-    'backyard_room',
-  ];
-
-  final List<String> _universities = [
+  static const _types = {
+    'house': 'House',
+    'apartment': 'Apartment / flat',
+    'commune': 'Commune',
+    'backyard_room': 'Backyard room',
+  };
+  static const _universities = [
     'University of Cape Town',
     'University of the Witwatersrand',
     'University of KwaZulu-Natal',
@@ -40,242 +39,176 @@ class _SearchFiltersWidgetState extends State<SearchFiltersWidget> {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.all(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.search, color: Colors.blue),
-                const SizedBox(width: 8),
-                Text(
-                  'Find Your Perfect Student Accommodation',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () {
-                    setState(() {
-                      _isExpanded = !_isExpanded;
-                    });
-                  },
-                  icon: Icon(
-                    _isExpanded ? Icons.expand_less : Icons.expand_more,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+  void dispose() {
+    _location.dispose();
+    super.dispose();
+  }
 
-            // Location Search with Autocomplete (Always Visible)
-            LocationAutocompleteField(
-              controller: _locationController,
-              labelText: 'Location (City/Area)',
-              hintText: 'e.g., Cape Town, Rosebank',
-              onPlaceSelected: (_) {
-                _updateFilters();
-              },
-            ),
+  void _apply() {
+    final location = _location.text.trim();
+    widget.onFiltersChanged(SearchFilters(
+      location: location.isEmpty ? null : location,
+      accommodationType: _filters.accommodationType,
+      university: _filters.university,
+      minRent: _filters.minRent,
+      maxRent: _filters.maxRent,
+      availableRooms: _filters.availableRooms,
+    ));
+  }
 
-            if (_isExpanded) ...[
-              const SizedBox(height: 16),
-
-              // University Dropdown
-              DropdownButtonFormField<String>(
-                value: _selectedUniversity,
-                decoration: const InputDecoration(
-                  labelText: 'Near University',
-                  prefixIcon: Icon(Icons.school),
-                ),
-                items: [
-                  const DropdownMenuItem<String>(
-                    value: null,
-                    child: Text('Any University'),
-                  ),
-                  ..._universities.map((uni) => DropdownMenuItem<String>(
-                        value: uni,
-                        child: Text(_getShortUniversityName(uni)),
-                      )),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _selectedUniversity = value;
-                  });
-                  _updateFilters();
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Accommodation Type
-              DropdownButtonFormField<String>(
-                value: _selectedAccommodationType,
-                decoration: const InputDecoration(
-                  labelText: 'Accommodation Type',
-                  prefixIcon: Icon(Icons.home),
-                ),
-                items: [
-                  const DropdownMenuItem<String>(
-                    value: null,
-                    child: Text('Any Type'),
-                  ),
-                  ..._accommodationTypes.map((type) => DropdownMenuItem<String>(
-                        value: type,
-                        child: Text(_getAccommodationTypeName(type)),
-                      )),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _selectedAccommodationType = value;
-                  });
-                  _updateFilters();
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Price Range
-              Row(
+  Future<void> _openFilters() async {
+    var type = _filters.accommodationType;
+    var university = _filters.university;
+    var min = _filters.minRent;
+    var max = _filters.maxRent;
+    var rooms = _filters.availableRooms;
+    final form = GlobalKey<FormState>();
+    final filters = await showModalBottomSheet<SearchFilters>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Form(
+              key: form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextFormField(
-                      decoration: const InputDecoration(
-                        labelText: 'Min Rent',
-                        hintText: '5000',
-                        prefixIcon: Icon(Icons.attach_money),
-                      ),
+                  MarketHeading(
+                      title: 'Narrow your search',
+                      detail: widget.roomsOnly
+                          ? 'Price filters apply to the property, not individual rooms.'
+                          : 'Filter by type, price, rooms or nearby campus.'),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: type,
+                    isExpanded: true,
+                    decoration:
+                        const InputDecoration(labelText: 'Property type'),
+                    items: [
+                      const DropdownMenuItem(child: Text('Any type')),
+                      for (final entry in _types.entries)
+                        DropdownMenuItem(
+                            value: entry.key, child: Text(entry.value)),
+                    ],
+                    onChanged: (value) => type = value,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: university,
+                    isExpanded: true,
+                    decoration:
+                        const InputDecoration(labelText: 'Near university'),
+                    items: [
+                      const DropdownMenuItem(child: Text('Any university')),
+                      for (final uni in _universities)
+                        DropdownMenuItem(
+                            value: uni,
+                            child: Text(uni, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (value) => university = value,
+                  ),
+                  const SizedBox(height: 12),
+                  for (final (label, initial) in [
+                    ('Minimum price', min),
+                    ('Maximum price', max)
+                  ]) ...[
+                    TextFormField(
+                      initialValue: initial?.toString(),
+                      decoration:
+                          InputDecoration(labelText: label, prefixText: 'R '),
                       keyboardType: TextInputType.number,
                       onChanged: (value) {
-                        _minRent = double.tryParse(value);
-                        _updateFilters();
+                        if (label == 'Minimum price') {
+                          min = double.tryParse(value);
+                        } else {
+                          max = double.tryParse(value);
+                        }
+                      },
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) return null;
+                        final number = double.tryParse(value);
+                        if (number == null || !number.isFinite || number < 0) {
+                          return 'Enter a valid price';
+                        }
+                        if (min != null && max != null && max! < min!) {
+                          return 'Check the minimum and maximum';
+                        }
+                        return null;
                       },
                     ),
+                    const SizedBox(height: 12),
+                  ],
+                  DropdownButtonFormField<int>(
+                    initialValue: rooms,
+                    decoration:
+                        const InputDecoration(labelText: 'Available rooms'),
+                    items: [
+                      const DropdownMenuItem(child: Text('Any')),
+                      for (var i = 1; i <= 5; i++)
+                        DropdownMenuItem(value: i, child: Text('$i+')),
+                    ],
+                    onChanged: (value) => rooms = value,
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextFormField(
-                      decoration: const InputDecoration(
-                        labelText: 'Max Rent',
-                        hintText: '20000',
-                        prefixIcon: Icon(Icons.attach_money),
-                      ),
-                      keyboardType: TextInputType.number,
-                      onChanged: (value) {
-                        _maxRent = double.tryParse(value);
-                        _updateFilters();
+                  const SizedBox(height: 16),
+                  FilledButton(
+                      onPressed: () {
+                        if (!form.currentState!.validate()) return;
+                        Navigator.pop(
+                            context,
+                            SearchFilters(
+                                accommodationType: type,
+                                university: university,
+                                minRent: min,
+                                maxRent: max,
+                                availableRooms: rooms));
                       },
-                    ),
-                  ),
+                      child: const Text('Apply filters')),
+                  TextButton(
+                      onPressed: () =>
+                          Navigator.pop(context, const SearchFilters()),
+                      child: const Text('Reset filters')),
                 ],
-              ),
-              const SizedBox(height: 16),
-
-              // Available Rooms
-              DropdownButtonFormField<int>(
-                value: _availableRooms,
-                decoration: const InputDecoration(
-                  labelText: 'Available Rooms',
-                  prefixIcon: Icon(Icons.bed),
-                ),
-                items: [
-                  const DropdownMenuItem<int>(
-                    value: null,
-                    child: Text('Any'),
-                  ),
-                  for (int i = 1; i <= 5; i++)
-                    DropdownMenuItem<int>(
-                      value: i,
-                      child: Text('$i+'),
-                    ),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _availableRooms = value;
-                  });
-                  _updateFilters();
-                },
-              ),
-            ],
-
-            const SizedBox(height: 16),
-
-            // Action Buttons
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _updateFilters,
-                    icon: const Icon(Icons.search),
-                    label: const Text('Search'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: _clearFilters,
-                  child: const Text('Clear'),
-                ),
-              ],
-            ),
-          ],
+              )),
         ),
       ),
     );
-  }
-
-  void _updateFilters() {
-    final filters = SearchFilters(
-      location: _locationController.text.isNotEmpty ? _locationController.text : null,
-      accommodationType: _selectedAccommodationType,
-      minRent: _minRent,
-      maxRent: _maxRent,
-      availableRooms: _availableRooms,
-      university: _selectedUniversity,
-    );
-
-    widget.onFiltersChanged(filters);
-  }
-
-  void _clearFilters() {
-    setState(() {
-      _locationController.clear();
-      _selectedAccommodationType = null;
-      _selectedUniversity = null;
-      _minRent = null;
-      _maxRent = null;
-      _availableRooms = null;
-    });
-    widget.onFiltersChanged(null);
-  }
-
-  String _getShortUniversityName(String fullName) {
-    return fullName
-        .replaceAll('University of the ', '')
-        .replaceAll('University of ', '')
-        .replaceAll('University', 'Uni');
-  }
-
-  String _getAccommodationTypeName(String type) {
-    switch (type) {
-      case 'house':
-        return 'House';
-      case 'apartment':
-        return 'Apartment/Flat';
-      case 'commune':
-        return 'Student Commune';
-      case 'backyard_room':
-        return 'Backyard Room';
-      default:
-        return type;
-    }
+    if (!mounted || filters == null) return;
+    setState(() => _filters = filters);
+    _apply();
   }
 
   @override
-  void dispose() {
-    _locationController.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Column(children: [
+          LocationAutocompleteField(
+              controller: _location,
+              labelText: 'City or suburb',
+              hintText: 'e.g. Melville, Johannesburg',
+              onPlaceSelected: (place) => _apply()),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            TextButton.icon(
+                onPressed: _apply,
+                icon: const Icon(Icons.search_rounded),
+                label: const Text('Search')),
+            TextButton.icon(
+                onPressed: _openFilters,
+                icon: const Icon(Icons.tune_rounded),
+                label: const Text('Filters')),
+            TextButton(
+                onPressed: () {
+                  _location.clear();
+                  setState(() => _filters = const SearchFilters());
+                  widget.onFiltersChanged(null);
+                },
+                child: const Text('Clear')),
+          ]),
+        ]),
+      );
 }

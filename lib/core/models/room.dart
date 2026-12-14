@@ -10,6 +10,7 @@ class Room {
     this.hasPrivateBathroom = false,
     this.images = const [],
     this.status = 'available',
+    this.availableFrom,
   });
 
   final int id;
@@ -22,6 +23,7 @@ class Room {
   final bool hasPrivateBathroom;
   final List<String> images;
   final String status; // available, reserved, occupied
+  final DateTime? availableFrom;
 
   bool get isAvailable => status == 'available';
 
@@ -31,12 +33,15 @@ class Room {
       accommodationId: json['accommodationId'] as int,
       name: json['name'] as String,
       monthlyRent: double.tryParse('${json['monthlyRent']}') ?? 0,
-      deposit: json['deposit'] == null ? null : double.tryParse('${json['deposit']}'),
+      deposit: json['deposit'] == null
+          ? null
+          : double.tryParse('${json['deposit']}'),
       sizeSqm: json['sizeSqm'] as int?,
       furnished: json['furnished'] as bool? ?? false,
       hasPrivateBathroom: json['hasPrivateBathroom'] as bool? ?? false,
       images: List<String>.from(json['images'] ?? const []),
       status: json['status'] as String? ?? 'available',
+      availableFrom: DateTime.tryParse('${json['availableFrom'] ?? ''}'),
     );
   }
 }

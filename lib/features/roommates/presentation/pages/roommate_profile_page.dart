@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:live2share/core/widgets/marketplace_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -220,17 +221,25 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    _score == null
+                                  MarketHeading(
+                                    kicker: 'HOW YOU MIGHT SHARE',
+                                    title: _score == null
                                         ? 'Not enough shared preferences'
                                         : '$_score% preference match',
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    'Only preferences available for both people count. A match does not verify identity or safety.',
+                                    detail:
+                                        'Only preferences available for both people count. A match does not verify identity or safety.',
                                   ),
                                   const SizedBox(height: 16),
+                                  if (_score != null) ...[
+                                    LinearProgressIndicator(
+                                      value: _score!.clamp(0, 100) / 100,
+                                      minHeight: 6,
+                                      borderRadius: BorderRadius.circular(8),
+                                      semanticsLabel: 'Preference match',
+                                      semanticsValue: '$_score percent',
+                                    ),
+                                    const SizedBox(height: 12),
+                                  ],
                                   for (final reason in _reasons)
                                     ListTile(
                                       dense: true,
@@ -266,8 +275,8 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
                                       children: [
                                         for (final factor in _factors)
                                           Padding(
-                                            padding:
-                                                const EdgeInsets.only(bottom: 8),
+                                            padding: const EdgeInsets.only(
+                                                bottom: 8),
                                             child: Text(
                                               '${_factorLabels[factor['key']] ?? factor['key']} '
                                               '(${factor['weight']}% weight): '

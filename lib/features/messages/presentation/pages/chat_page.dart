@@ -5,6 +5,7 @@ import 'package:live2share/core/models/models.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:intl/intl.dart';
+import 'package:live2share/core/widgets/marketplace_ui.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   final int otherUserId;
@@ -48,13 +49,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
     try {
       final apiService = ref.read(apiServiceProvider);
-      
+
       // Load messages and user info in parallel
       final results = await Future.wait([
         apiService.dio.get('/messages/conversation/${widget.otherUserId}'),
         apiService.dio.get('/users/${widget.otherUserId}'),
       ]);
-      
+
+      if (!mounted) return;
       setState(() {
         _messages = (results[0].data as List)
             .map((json) => Message.fromJson(json))
@@ -70,6 +72,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         }
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
@@ -78,7 +81,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   Future<void> _sendMessage() async {
-    if (_messageController.text.trim().isEmpty) return;
+    if (_isSending || _messageController.text.trim().isEmpty) return;
 
     final content = _messageController.text.trim();
     _messageController.clear();
@@ -98,7 +101,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       );
 
       final newMessage = Message.fromJson(response.data);
-      
+
+      if (!mounted) return;
       setState(() {
         _messages.add(newMessage);
         _isSending = false;
@@ -115,19 +119,22 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         }
       });
     } catch (e) {
+      if (!mounted) return;
+      if (_messageController.text.isEmpty) _messageController.text = content;
       setState(() {
         _isSending = false;
       });
 
       if (mounted) {
+        final scheme = Theme.of(context).colorScheme;
         final data = e is DioException ? e.response?.data : null;
         final reason = data is Map && data['message'] is String
             ? data['message'] as String
             : 'Failed to send message. Please try again.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(reason),
-            backgroundColor: Colors.red,
+            content: Text(reason, style: TextStyle(color: scheme.onError)),
+            backgroundColor: scheme.error,
           ),
         );
       }
@@ -136,6 +143,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     if (_isLoading) {
       return Scaffold(
         appBar: AppBar(),
@@ -150,7 +159,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline, size: 64, color: Colors.red),
+              Icon(Icons.error_outline, size: 64, color: scheme.error),
               const SizedBox(height: 16),
               Text(_errorMessage!),
               const SizedBox(height: 16),
@@ -174,7 +183,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   ? CachedNetworkImageProvider(_otherUser!.profileImage!)
                   : null,
               child: _otherUser?.profileImage == null && _otherUser != null
-                  ? Text(_otherUser!.firstName.isNotEmpty ? _otherUser!.firstName[0] : '?')
+                  ? Text(_otherUser!.firstName.isNotEmpty
+                      ? _otherUser!.firstName[0]
+                      : '?')
                   : null,
             ),
             const SizedBox(width: 12),
@@ -188,8 +199,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   ),
                   if (_otherUser?.userType != null)
                     Text(
-                      _otherUser!.userType == 'landlord' ? 'Landlord' : 'Tenant',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      _otherUser!.userType == 'landlord'
+                          ? 'Landlord'
+                          : 'Tenant',
+                      style: theme.textTheme.bodySmall,
                     ),
                 ],
               ),
@@ -198,111 +211,120 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Refresh conversation',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _isSending ? null : _loadData,
+          ),
+          IconButton(
             icon: const Icon(Icons.info_outline),
             onPressed: () {
               // Show user profile
               showModalBottomSheet(
                 context: context,
-                builder: (context) => _buildUserInfo(),
+                builder: _buildUserInfo,
               );
             },
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Messages List
-          Expanded(
-            child: _messages.isEmpty
-                ? const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey),
-                        SizedBox(height: 16),
-                        Text('No messages yet'),
-                        SizedBox(height: 8),
-                        Text(
-                          'Send a message to start the conversation',
-                          style: TextStyle(color: Colors.grey),
+      body: MarketWidth(
+          maxWidth: 840,
+          child: Column(
+            children: [
+              // Messages List
+              Expanded(
+                child: _messages.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.chat_bubble_outline,
+                                size: 64, color: scheme.onSurfaceVariant),
+                            const SizedBox(height: 16),
+                            const Text('No messages yet'),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Send a message to start the conversation',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) {
-                      return _buildMessageBubble(_messages[index], index);
-                    },
-                  ),
-          ),
-
-          // Message Input
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  offset: const Offset(0, -2),
-                  blurRadius: 4,
-                  color: Colors.black.withOpacity(0.1),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.attach_file),
-                    onPressed: () {
-                      // Attachment functionality
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Attachment feature coming soon')),
-                      );
-                    },
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      decoration: const InputDecoration(
-                        hintText: 'Type a message...',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      )
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _messages.length,
+                        itemBuilder: (context, index) {
+                          return _buildMessageBubble(_messages[index], index);
+                        },
                       ),
-                      maxLines: null,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _sendMessage(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _isSending
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.send),
-                          color: Theme.of(context).primaryColor,
-                          onPressed: _sendMessage,
-                        ),
-                ],
               ),
-            ),
-          ),
-        ],
-      ),
+
+              // Message Input
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLowest,
+                  border: Border(top: BorderSide(color: scheme.outlineVariant)),
+                ),
+                child: SafeArea(
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.attach_file),
+                        onPressed: () {
+                          // Attachment functionality
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content:
+                                    Text('Attachment feature coming soon')),
+                          );
+                        },
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _messageController,
+                          decoration: const InputDecoration(
+                            hintText: 'Type a message...',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                          ),
+                          maxLines: null,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _sendMessage(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _isSending
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 24,
+                                height: 24,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : IconButton(
+                              tooltip: 'Send message',
+                              icon: const Icon(Icons.send),
+                              color: scheme.primary,
+                              onPressed: _sendMessage,
+                            ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          )),
     );
   }
 
   Widget _buildMessageBubble(Message message, int index) {
+    final scheme = Theme.of(context).colorScheme;
     final isMe = message.senderId.toString() != widget.otherUserId.toString();
+    final foreground = isMe ? scheme.onPrimary : scheme.onSurface;
     // Show date separator if it's a new day
     final showDateSeparator = index == 0 ||
         !_isSameDay(_messages[index - 1].createdAt, message.createdAt);
@@ -319,9 +341,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
               maxWidth: MediaQuery.of(context).size.width * 0.7,
             ),
             decoration: BoxDecoration(
-              color: isMe
-                  ? Theme.of(context).primaryColor
-                  : Colors.grey[300],
+              color: isMe ? scheme.primary : scheme.surfaceContainer,
               borderRadius: BorderRadius.only(
                 topLeft: const Radius.circular(16),
                 topRight: const Radius.circular(16),
@@ -334,9 +354,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
               children: [
                 Text(
                   message.content,
-                  style: TextStyle(
-                    color: isMe ? Colors.white : Colors.black87,
-                  ),
+                  style: TextStyle(color: foreground),
                 ),
                 const SizedBox(height: 4),
                 Row(
@@ -346,7 +364,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       DateFormat.jm().format(message.createdAt),
                       style: TextStyle(
                         fontSize: 11,
-                        color: isMe ? Colors.white70 : Colors.grey[600],
+                        color: isMe ? foreground : scheme.onSurfaceVariant,
                       ),
                     ),
                     if (isMe && message.isRead) ...[
@@ -354,7 +372,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       Icon(
                         Icons.done_all,
                         size: 14,
-                        color: Colors.blue[200],
+                        color: foreground,
                       ),
                     ],
                   ],
@@ -371,7 +389,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final messageDate = DateTime(date.year, date.month, date.day);
-    
+
     String dateText;
     if (messageDate == today) {
       dateText = 'Today';
@@ -390,10 +408,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               dateText,
-              style: TextStyle(
-                color: Colors.grey[600],
-                fontSize: 12,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
           const Expanded(child: Divider()),
@@ -402,9 +417,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  Widget _buildUserInfo() {
+  Widget _buildUserInfo(BuildContext context) {
     if (_otherUser == null) return const SizedBox();
 
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -416,7 +432,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 ? CachedNetworkImageProvider(_otherUser!.profileImage!)
                 : null,
             child: _otherUser!.profileImage == null
-                ? Text(_otherUser!.firstName.isNotEmpty ? _otherUser!.firstName[0] : '?', style: const TextStyle(fontSize: 32))
+                ? Text(
+                    _otherUser!.firstName.isNotEmpty
+                        ? _otherUser!.firstName[0]
+                        : '?',
+                    style: const TextStyle(fontSize: 32))
                 : null,
           ),
           const SizedBox(height: 16),
@@ -425,18 +445,19 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             children: [
               Text(
                 _otherUser!.fullName,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
               if (_otherUser!.isVerified) ...[
                 const SizedBox(width: 8),
-                const Icon(Icons.verified, color: Colors.blue),
+                Icon(Icons.verified, color: theme.colorScheme.primary),
               ],
             ],
           ),
           const SizedBox(height: 8),
           Text(
             _otherUser!.email,
-            style: TextStyle(color: Colors.grey[600]),
+            style: theme.textTheme.bodySmall,
           ),
           if (_otherUser!.bio != null) ...[
             const SizedBox(height: 16),

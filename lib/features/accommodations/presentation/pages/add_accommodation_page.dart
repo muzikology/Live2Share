@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:live2share/core/widgets/marketplace_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -20,7 +21,8 @@ class AddAccommodationPage extends ConsumerStatefulWidget {
   const AddAccommodationPage({super.key});
 
   @override
-  ConsumerState<AddAccommodationPage> createState() => _AddAccommodationPageState();
+  ConsumerState<AddAccommodationPage> createState() =>
+      _AddAccommodationPageState();
 }
 
 class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
@@ -152,7 +154,8 @@ class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
       setState(() => _images.addAll(added));
 
       final notes = <String>[
-        if (picked.length > remaining) 'Only $_maxImages photos are allowed per listing.',
+        if (picked.length > remaining)
+          'Only $_maxImages photos are allowed per listing.',
         if (tooLarge > 0) '$tooLarge photo(s) skipped: larger than 5 MB.',
       ];
       if (notes.isNotEmpty) {
@@ -206,7 +209,9 @@ class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
         'province': _selectedProvince,
         'postalCode': _postalCodeController.text.trim(),
         'monthlyRent': double.parse(_monthlyRentController.text),
-        'deposit': _depositController.text.trim().isEmpty ? null : double.parse(_depositController.text),
+        'deposit': _depositController.text.trim().isEmpty
+            ? null
+            : double.parse(_depositController.text),
         'accommodationType': _selectedAccommodationType,
         'totalRooms': int.parse(_totalRoomsController.text),
         'availableRooms': int.parse(_availableRoomsController.text),
@@ -237,7 +242,8 @@ class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
       var failedUploads = 0;
       for (var i = 0; i < _images.length; i++) {
         if (mounted) {
-          setState(() => _uploadStatus = 'Uploading photo ${i + 1} of ${_images.length}...');
+          setState(() => _uploadStatus =
+              'Uploading photo ${i + 1} of ${_images.length}...');
         }
         try {
           await ListingsApi.uploadAccommodationImage(
@@ -284,345 +290,355 @@ class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('List Your Accommodation'),
+        title: const Text('Create a listing'),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            // Basic Information
-            const Text(
-              'Basic Information',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            
-            TextFormField(
-              controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: 'Title *',
-                hintText: 'e.g., Student House near Wits',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'Title is required' : null,
-            ),
-            const SizedBox(height: 16),
-
-            TextFormField(
-              controller: _descriptionController,
-              decoration: const InputDecoration(
-                labelText: 'Description *',
-                hintText: 'Describe your accommodation...',
-                border: OutlineInputBorder(),
-              ),
-              maxLines: 4,
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'Description is required' : null,
-            ),
-            const SizedBox(height: 16),
-
-            DropdownButtonFormField<String>(
-              value: _selectedAccommodationType,
-              decoration: const InputDecoration(
-                labelText: 'Accommodation Type *',
-                border: OutlineInputBorder(),
-              ),
-              items: _accommodationTypes.map((type) {
-                return DropdownMenuItem(
-                  value: type['value'],
-                  child: Text(type['label']!),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedAccommodationType = value);
-                }
-              },
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Advertise rooms in a shared home'),
-              subtitle: const Text('Show this listing in Find a room.'),
-              value: _isShared,
-              onChanged: (value) => setState(() => _isShared = value),
-            ),
-            const SizedBox(height: 24),
-
-            // Location
-            const Text(
-              'Location',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            LocationAutocompleteField(
-              controller: _addressController,
-              labelText: 'Street Address *',
-              hintText: 'Start typing your address...',
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'Address is required' : null,
-              onPlaceSelected: _onAddressSelected,
-            ),
-            const SizedBox(height: 4),
-            if (_isResolvingLocation)
-              const Text('Resolving exact location...', style: TextStyle(color: Colors.grey, fontSize: 12))
-            else if (_latitude != null && _longitude != null)
-              const Text('✓ Exact location captured', style: TextStyle(color: Colors.green, fontSize: 12))
-            else
-              const Text(
-                'Select an address from the suggestions to save its exact location for map/distance search.',
-                style: TextStyle(color: Colors.orange, fontSize: 12),
-              ),
-            const SizedBox(height: 16),
-
-            TextFormField(
-              controller: _areaController,
-              decoration: const InputDecoration(
-                labelText: 'Area/Suburb *',
-                hintText: 'e.g., Melville, Observatory',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'Area is required' : null,
-            ),
-            const SizedBox(height: 16),
-
-            TextFormField(
-              controller: _cityController,
-              decoration: const InputDecoration(
-                labelText: 'City *',
-                hintText: 'e.g., Johannesburg, Cape Town',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'City is required' : null,
-            ),
-            const SizedBox(height: 16),
-
-            DropdownButtonFormField<String>(
-              value: _selectedProvince,
-              decoration: const InputDecoration(
-                labelText: 'Province *',
-                border: OutlineInputBorder(),
-              ),
-              items: _provinces.map((province) {
-                return DropdownMenuItem(
-                  value: province,
-                  child: Text(province),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedProvince = value);
-                }
-              },
-            ),
-            const SizedBox(height: 16),
-
-            TextFormField(
-              controller: _postalCodeController,
-              decoration: const InputDecoration(
-                labelText: 'Postal Code *',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.number,
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'Postal code is required' : null,
-            ),
-            const SizedBox(height: 24),
-
-            // Pricing
-            const Text(
-              'Pricing',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            TextFormField(
-              controller: _monthlyRentController,
-              decoration: const InputDecoration(
-                labelText: 'Monthly Rent (R) *',
-                border: OutlineInputBorder(),
-                prefixText: 'R ',
-              ),
-              keyboardType: TextInputType.number,
-              validator: (value) =>
-                  value?.isEmpty ?? true ? 'Monthly rent is required' : null,
-            ),
-            const SizedBox(height: 16),
-
-            TextFormField(
-              controller: _depositController,
-              decoration: const InputDecoration(
-                labelText: 'Security Deposit (R)',
-                border: OutlineInputBorder(),
-                prefixText: 'R ',
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 24),
-
-            // Room Details
-            const Text(
-              'Room Details',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            Row(
+      body: MarketWidth(
+          maxWidth: 760,
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _totalRoomsController,
-                    decoration: const InputDecoration(
-                      labelText: 'Total Rooms *',
-                      border: OutlineInputBorder(),
+                // Basic Information
+                const MarketHeading(
+                    kicker: 'PROPERTY WORKSPACE',
+                    title: 'Tell us about the property',
+                    detail:
+                        'Start with the essentials, then add clear photos and pricing.'),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Title *',
+                    hintText: 'e.g., Student House near Wits',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) =>
+                      value?.isEmpty ?? true ? 'Title is required' : null,
+                ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Description *',
+                    hintText: 'Describe your accommodation...',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 4,
+                  validator: (value) =>
+                      value?.isEmpty ?? true ? 'Description is required' : null,
+                ),
+                const SizedBox(height: 16),
+
+                DropdownButtonFormField<String>(
+                  value: _selectedAccommodationType,
+                  decoration: const InputDecoration(
+                    labelText: 'Accommodation Type *',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: _accommodationTypes.map((type) {
+                    return DropdownMenuItem(
+                      value: type['value'],
+                      child: Text(type['label']!),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _selectedAccommodationType = value);
+                    }
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Advertise rooms in a shared home'),
+                  subtitle: const Text('Show this listing in Find a room.'),
+                  value: _isShared,
+                  onChanged: (value) => setState(() => _isShared = value),
+                ),
+                const SizedBox(height: 24),
+
+                // Location
+                const Text(
+                  'Location',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+
+                LocationAutocompleteField(
+                  controller: _addressController,
+                  labelText: 'Street Address *',
+                  hintText: 'Start typing your address...',
+                  validator: (value) =>
+                      value?.isEmpty ?? true ? 'Address is required' : null,
+                  onPlaceSelected: _onAddressSelected,
+                ),
+                const SizedBox(height: 4),
+                if (_isResolvingLocation)
+                  const Text('Resolving exact location...',
+                      style: TextStyle(color: Colors.grey, fontSize: 12))
+                else if (_latitude != null && _longitude != null)
+                  const Text('✓ Exact location captured',
+                      style: TextStyle(color: Colors.green, fontSize: 12))
+                else
+                  const Text(
+                    'Select an address from the suggestions to save its exact location for map/distance search.',
+                    style: TextStyle(color: Colors.orange, fontSize: 12),
+                  ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _areaController,
+                  decoration: const InputDecoration(
+                    labelText: 'Area/Suburb *',
+                    hintText: 'e.g., Melville, Observatory',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) =>
+                      value?.isEmpty ?? true ? 'Area is required' : null,
+                ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _cityController,
+                  decoration: const InputDecoration(
+                    labelText: 'City *',
+                    hintText: 'e.g., Johannesburg, Cape Town',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) =>
+                      value?.isEmpty ?? true ? 'City is required' : null,
+                ),
+                const SizedBox(height: 16),
+
+                DropdownButtonFormField<String>(
+                  value: _selectedProvince,
+                  decoration: const InputDecoration(
+                    labelText: 'Province *',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: _provinces.map((province) {
+                    return DropdownMenuItem(
+                      value: province,
+                      child: Text(province),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _selectedProvince = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _postalCodeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Postal Code *',
+                    border: OutlineInputBorder(),
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (value) =>
+                      value?.isEmpty ?? true ? 'Postal code is required' : null,
+                ),
+                const SizedBox(height: 24),
+
+                // Pricing
+                const Text(
+                  'Pricing',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _monthlyRentController,
+                  decoration: const InputDecoration(
+                    labelText: 'Monthly Rent (R) *',
+                    border: OutlineInputBorder(),
+                    prefixText: 'R ',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (value) => value?.isEmpty ?? true
+                      ? 'Monthly rent is required'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+
+                TextFormField(
+                  controller: _depositController,
+                  decoration: const InputDecoration(
+                    labelText: 'Security Deposit (R)',
+                    border: OutlineInputBorder(),
+                    prefixText: 'R ',
+                  ),
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 24),
+
+                // Room Details
+                const Text(
+                  'Room Details',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _totalRoomsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Total Rooms *',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (value) => value?.isEmpty ?? true
+                            ? 'Total rooms is required'
+                            : null,
+                      ),
                     ),
-                    keyboardType: TextInputType.number,
-                    validator: (value) => value?.isEmpty ?? true
-                        ? 'Total rooms is required'
-                        : null,
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _availableRoomsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Available *',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (value) => value?.isEmpty ?? true
+                            ? 'Available rooms is required'
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _bathroomsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Bathrooms *',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (value) => value?.isEmpty ?? true
+                            ? 'Bathrooms is required'
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // Amenities
+                const Text(
+                  'Amenities & Features',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+
+                SwitchListTile(
+                  title: const Text('WiFi'),
+                  value: _hasWifi,
+                  onChanged: (value) => setState(() => _hasWifi = value),
+                ),
+                SwitchListTile(
+                  title: const Text('Parking'),
+                  value: _hasParking,
+                  onChanged: (value) => setState(() => _hasParking = value),
+                ),
+                SwitchListTile(
+                  title: const Text('Pets Allowed'),
+                  value: _petsAllowed,
+                  onChanged: (value) => setState(() => _petsAllowed = value),
+                ),
+                const SizedBox(height: 24),
+
+                // Photos
+                const Text(
+                  'Photos',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Add up to $_maxImages photos (JPEG, PNG or WebP, max 5 MB each).',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                if (_images.isNotEmpty) ...[
+                  SizedBox(
+                    height: 100,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _images.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) => Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.memory(
+                              _images[index].bytes,
+                              width: 100,
+                              height: 100,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: InkWell(
+                              onTap: _isSubmitting
+                                  ? null
+                                  : () =>
+                                      setState(() => _images.removeAt(index)),
+                              child: const CircleAvatar(
+                                radius: 12,
+                                backgroundColor: Colors.black54,
+                                child: Icon(Icons.close,
+                                    size: 14, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _isSubmitting || _images.length >= _maxImages
+                        ? null
+                        : _pickImages,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: Text(_images.isEmpty
+                        ? 'Add photos'
+                        : 'Add more (${_images.length}/$_maxImages)'),
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: TextFormField(
-                    controller: _availableRoomsController,
-                    decoration: const InputDecoration(
-                      labelText: 'Available *',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (value) => value?.isEmpty ?? true
-                        ? 'Available rooms is required'
-                        : null,
+                const SizedBox(height: 32),
+
+                // Submit Button
+                ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submitListing,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
+                  child: _isSubmitting
+                      ? const CircularProgressIndicator()
+                      : const Text(
+                          'List Accommodation',
+                          style: TextStyle(fontSize: 16),
+                        ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: TextFormField(
-                    controller: _bathroomsController,
-                    decoration: const InputDecoration(
-                      labelText: 'Bathrooms *',
-                      border: OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (value) => value?.isEmpty ?? true
-                        ? 'Bathrooms is required'
-                        : null,
-                  ),
-                ),
+                if (_uploadStatus != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_uploadStatus!, textAlign: TextAlign.center),
+                ],
               ],
             ),
-            const SizedBox(height: 24),
-
-            // Amenities
-            const Text(
-              'Amenities & Features',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            SwitchListTile(
-              title: const Text('WiFi'),
-              value: _hasWifi,
-              onChanged: (value) => setState(() => _hasWifi = value),
-            ),
-            SwitchListTile(
-              title: const Text('Parking'),
-              value: _hasParking,
-              onChanged: (value) => setState(() => _hasParking = value),
-            ),
-            SwitchListTile(
-              title: const Text('Pets Allowed'),
-              value: _petsAllowed,
-              onChanged: (value) => setState(() => _petsAllowed = value),
-            ),
-            const SizedBox(height: 24),
-
-            // Photos
-            const Text(
-              'Photos',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Add up to $_maxImages photos (JPEG, PNG or WebP, max 5 MB each).',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            if (_images.isNotEmpty) ...[
-              SizedBox(
-                height: 100,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _images.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) => Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.memory(
-                          _images[index].bytes,
-                          width: 100,
-                          height: 100,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: InkWell(
-                          onTap: _isSubmitting
-                              ? null
-                              : () => setState(() => _images.removeAt(index)),
-                          child: const CircleAvatar(
-                            radius: 12,
-                            backgroundColor: Colors.black54,
-                            child: Icon(Icons.close, size: 14, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: _isSubmitting || _images.length >= _maxImages ? null : _pickImages,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: Text(_images.isEmpty
-                    ? 'Add photos'
-                    : 'Add more (${_images.length}/$_maxImages)'),
-              ),
-            ),
-            const SizedBox(height: 32),
-
-            // Submit Button
-            ElevatedButton(
-              onPressed: _isSubmitting ? null : _submitListing,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-              child: _isSubmitting
-                  ? const CircularProgressIndicator()
-                  : const Text(
-                      'List Accommodation',
-                      style: TextStyle(fontSize: 16),
-                    ),
-            ),
-            if (_uploadStatus != null) ...[
-              const SizedBox(height: 12),
-              Text(_uploadStatus!, textAlign: TextAlign.center),
-            ],
-          ],
-        ),
-      ),
+          )),
     );
   }
 }
