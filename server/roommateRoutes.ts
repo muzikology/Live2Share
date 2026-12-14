@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
+import { notifyRoommateAccepted, notifyRoommateRequest } from "./notifications";
 import { users, roommateRequests, tenantProfiles, userBlocks } from "@shared/schema";
 import { eq, and, ne, or, desc, type SQL } from "drizzle-orm";
 import { isBlockedEitherWay } from "./moderationRoutes";
@@ -134,6 +135,7 @@ router.post(["/request", "/requests"], authenticateToken, requireTenant, async (
       status: "pending",
     }).returning();
 
+    notifyRoommateRequest(request.id);
     res.status(201).json(request);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -229,6 +231,7 @@ router.put(["/requests/:id", "/requests/:id/:action"], authenticateToken, requir
       .where(eq(roommateRequests.id, requestId))
       .returning();
 
+    if (status === "accepted") notifyRoommateAccepted(updatedRequest.id);
     res.json(updatedRequest);
   } catch (error) {
     if (error instanceof z.ZodError) {

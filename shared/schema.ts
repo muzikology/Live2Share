@@ -40,6 +40,12 @@ export const users = pgTable("users", {
   isEmailVerified: boolean("is_email_verified").default(false).notNull(),
   isPhoneVerified: boolean("is_phone_verified").default(false).notNull(),
   isSuspended: boolean("is_suspended").default(false).notNull(),
+
+  // Email preferences. Security and account emails are always sent; activity notifications
+  // can be switched off, and marketing is opt-in only.
+  emailNotificationsEnabled: boolean("email_notifications_enabled").default(true).notNull(),
+  marketingOptIn: boolean("marketing_opt_in").default(false).notNull(),
+  marketingConsentAt: timestamp("marketing_consent_at"),
   verificationDocuments: text("verification_documents").array().default([]),
   
   // Emergency contact
@@ -67,6 +73,41 @@ export const emailVerifications = pgTable("email_verifications", {
   codeHash: text("code_hash").notNull(),
   expiresAt: timestamp("expires_at").notNull(),
   used: boolean("used").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Outbound email log. `idempotencyKey` makes each notification event send at most once.
+export const emailDeliveries = pgTable("email_deliveries", {
+  id: serial("id").primaryKey(),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  userId: integer("user_id").references(() => users.id),
+  toEmail: text("to_email").notNull(),
+  template: text("template").notNull(),
+  category: text("category").notNull(), // 'transactional' | 'marketing'
+  provider: text("provider").notNull(),
+  providerMessageId: text("provider_message_id"),
+  // queued, sent, failed, delivered, delayed, bounced, complained, suppressed, skipped
+  status: text("status").notNull(),
+  error: text("error"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => ({
+  providerMessageIdx: index("email_deliveries_provider_message_idx").on(t.providerMessageId),
+}));
+
+// Addresses we must not send to (hard bounces and spam complaints).
+export const emailSuppressions = pgTable("email_suppressions", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  reason: text("reason").notNull(), // 'bounced' | 'complained'
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Webhook event ids already processed, so replays are ignored.
+export const emailWebhookEvents = pgTable("email_webhook_events", {
+  id: serial("id").primaryKey(),
+  eventId: text("event_id").notNull().unique(),
+  type: text("type").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -3,6 +3,8 @@ import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { registerRoutes } from "./routes";
+import { createWebhookRouter } from "./email/webhooks";
+import { getEmailProvider } from "./email/service";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 import * as dotenv from "dotenv";
@@ -33,6 +35,10 @@ app.use(cors({
   origin: allowedOrigins?.length ? allowedOrigins : process.env.NODE_ENV === "production" ? false : "*",
   credentials: true,
 }));
+
+// Provider webhooks need the raw body for signature checks, so they are mounted before the JSON
+// parser and are authenticated by signature rather than rate limited by IP.
+app.use("/api/webhooks/resend", createWebhookRouter());
 
 // Rate limiting
 const limiter = rateLimit({
@@ -80,6 +86,10 @@ app.use((req, res, next) => {
       res.status(503).json({ status: "unavailable" });
     }
   });
+
+  // Fail fast on a misconfigured email provider (for example Resend without a key) instead of
+  // discovering it when the first user tries to verify their address.
+  getEmailProvider();
 
   const server = await registerRoutes(app);
 

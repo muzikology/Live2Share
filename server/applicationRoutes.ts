@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
+import { notifyApplicationReceived, notifyApplicationStatus } from "./notifications";
 import { accommodations, applicationEvents, applications, rooms, users } from "@shared/schema";
 import { authenticateToken, requireLandlord, type AuthRequest } from "./auth";
 import { applicantSummary, isPubliclyVisible } from "./listingPrivacy";
@@ -95,6 +96,7 @@ router.post("/applications", authenticateToken, async (req: AuthRequest, res) =>
       return res.status(409).json({ message: "You already have an active application for this listing" });
     }
 
+    notifyApplicationReceived(created.id);
     res.status(201).json(created);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -309,6 +311,7 @@ router.patch("/applications/:id/status", authenticateToken, async (req: AuthRequ
 
     if (result.code === 404) return res.status(404).json({ message: "Application not found" });
     if (result.code === 409) return res.status(409).json({ message: result.message });
+    notifyApplicationStatus(applicationId, status, req.userId!);
     res.json(result.updated);
   } catch (error) {
     if (error instanceof z.ZodError) {

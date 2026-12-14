@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
+import { notifyNewEnquiry } from "./notifications";
 import { messages, users } from "@shared/schema";
 import { eq, and, or, desc } from "drizzle-orm";
 import { authenticateToken, type AuthRequest } from "./auth";
@@ -124,6 +125,7 @@ router.post("/", authenticateToken, async (req: AuthRequest, res) => {
       createdAt: new Date(),
     }).returning();
 
+    notifyNewEnquiry(req.userId!, messageData.receiverId);
     res.status(201).json(newMessage);
   } catch (error) {
     if (error instanceof z.ZodError) {

@@ -2,6 +2,7 @@ import { Server as SocketServer, type Socket } from "socket.io";
 import { Server as HTTPServer } from "http";
 import jwt from "jsonwebtoken";
 import { db } from "./db";
+import { notifyNewEnquiry } from "./notifications";
 import { messages, users } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
@@ -90,6 +91,8 @@ export function setupWebSocket(server: HTTPServer) {
           isRead: false,
           createdAt: new Date(),
         }).returning();
+
+        notifyNewEnquiry(socket.userId!, data.receiverId);
 
         // Send to receiver if online
         const receiverSocketId = onlineUsers.get(data.receiverId);

@@ -1,6 +1,5 @@
 import { Router } from "express";
 import bcrypt from "bcrypt";
-import nodemailer, { type Transporter } from "nodemailer";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { db } from "./db";
@@ -8,7 +7,7 @@ import { users, type InsertUser } from "@shared/schema";
 import { eq, or, and, gt } from "drizzle-orm";
 import { generateToken, authenticateToken, type AuthRequest } from "./auth";
 import jwt from "jsonwebtoken";
-import { sendMailGraph } from "./microsoftMailer";
+import { sendEmail } from "./email/service";
 import crypto from "crypto";
 import { passwordResets, emailVerifications } from "@shared/schema";
 
@@ -229,21 +228,7 @@ router.get("/me", authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
-// POST /api/auth/verify-email - handled further below once mail delivery helpers are configured
-
-// Create mail transporter if SMTP configured
-let mailTransporter: Transporter | null = null;
-if (process.env.SMTP_HOST && process.env.SMTP_PORT) {
-  mailTransporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT),
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: process.env.SMTP_USER ? {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    } : undefined,
-  });
-}
+// POST /api/auth/verify-email - handled further below
 
 // Rate limiter for password reset endpoints
 const passwordResetLimiter = rateLimit({
@@ -259,8 +244,8 @@ const verificationLimiter = rateLimit({
   message: "Too many verification attempts from this IP, please try again later.",
 });
 
-// Sends a 6-digit email verification code to the given user via SMTP, falling back to
-// Microsoft Graph, and finally a dev-only console log. Mirrors the forgot-password flow.
+// Creates a 6-digit email verification code and emails it. Outside production the code is
+// returned so tests and local development work without a mailbox.
 async function sendVerificationCode(userId: number, email: string): Promise<string | undefined> {
   const code = crypto.randomInt(100000, 1000000).toString();
   const codeHash = crypto.createHash('sha256').update(code).digest('hex');
@@ -274,32 +259,13 @@ async function sendVerificationCode(userId: number, email: string): Promise<stri
     createdAt: new Date(),
   });
 
-  const subject = 'Verify your Live2Share email address';
-  const text = `Your Live2Share email verification code is: ${code}\n\nThis code expires in 15 minutes.`;
-  const html = `<p>Your Live2Share email verification code is:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${code}</p><p>This code expires in 15 minutes.</p>`;
-
-  try {
-    if (mailTransporter) {
-      const from = process.env.FROM_EMAIL || `no-reply@${process.env.SMTP_HOST}`;
-      await mailTransporter.sendMail({ from, to: email, subject, text, html });
-      console.log(`Sent verification email to ${email}`);
-      return process.env.NODE_ENV !== 'production' ? code : undefined;
-    }
-  } catch (err) {
-    console.error('Failed to send verification email via SMTP', err);
-  }
-
-  if (process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET && process.env.MS_TENANT_ID && process.env.MS_SENDER_EMAIL) {
-    try {
-      await sendMailGraph(email, subject, text);
-      console.log(`Sent verification email to ${email} via Microsoft Graph`);
-      return process.env.NODE_ENV !== 'production' ? code : undefined;
-    } catch (graphErr) {
-      console.error('Failed to send verification email via Microsoft Graph:', graphErr);
-    }
-  }
-
-  console.log(`Email verification code for ${email}: ${code}`);
+  await sendEmail({
+    to: email,
+    userId,
+    template: 'verifyEmail',
+    data: { code, minutes: 15 },
+    idempotencyKey: `verify-email:${userId}:${codeHash}`,
+  });
   return process.env.NODE_ENV !== 'production' ? code : undefined;
 }
 
@@ -390,45 +356,20 @@ router.post("/forgot-password", passwordResetLimiter, async (req, res) => {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     const resetLink = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
-    try {
-      if (mailTransporter) {
-        const from = process.env.FROM_EMAIL || `no-reply@${process.env.SMTP_HOST}`;
-        await mailTransporter.sendMail({
-          from,
-          to: email,
-          subject: 'Live2Share password reset',
-          text: `You requested a password reset. Use the link below to reset your password (valid for 1 hour):\n\n${resetLink}`,
-          html: `<p>You requested a password reset. Use the link below to reset your password (valid for 1 hour):</p><p><a href="${resetLink}">${resetLink}</a></p>`,
-        });
-        console.log(`Sent password reset email to ${email}`);
-        return res.json({ message: "If an account exists, password reset instructions have been sent" });
-      }
-    } catch (err) {
-      console.error('Failed to send reset email via SMTP', err);
-      // continue to try other delivery mechanisms
-    }
+    await sendEmail({
+      to: email,
+      userId: Number(user.id),
+      template: 'passwordReset',
+      data: { resetUrl: resetLink, minutes: 60 },
+      idempotencyKey: `password-reset:${tokenHash}`,
+    });
 
-    // If SMTP wasn't configured or failed, try Microsoft Graph (app-only) if configured
-    if (process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET && process.env.MS_TENANT_ID && process.env.MS_SENDER_EMAIL) {
-      try {
-        await sendMailGraph(email, 'Live2Share password reset', `You requested a password reset. Use the link below to reset your password (valid for 1 hour):\n\n${resetLink}`);
-        console.log(`Sent password reset email to ${email} via Microsoft Graph`);
-        return res.json({ message: "If an account exists, password reset instructions have been sent" });
-      } catch (graphErr) {
-        console.error('Failed to send reset email via Microsoft Graph:', graphErr);
-        // fall through to fallback
-      }
-    }
-
-    // Fallback for development: print token to console and return it only when not in production
-    console.log(`Password reset token for ${email}: ${token}`);
+    const genericMessage = "If an account exists, password reset instructions have been sent";
+    // Outside production the token is returned so tests and local development need no mailbox.
     if (process.env.NODE_ENV !== 'production') {
-      // In non-production (dev/CI) environments return the token to simplify testing
-      return res.json({ message: "If an account exists, password reset instructions have been sent", token });
+      return res.json({ message: genericMessage, token });
     }
-
-    // In production, do not return tokens in responses even if email sending fails
-    return res.json({ message: "If an account exists, password reset instructions have been sent" });
+    return res.json({ message: genericMessage });
   } catch (error) {
     console.error("Forgot password error:", error);
     res.status(500).json({ message: "Failed to process password reset" });
@@ -461,6 +402,14 @@ router.post("/reset-password", passwordResetLimiter, async (req, res) => {
 
     // mark token used
     await db.update(passwordResets).set({ used: true }).where(eq(passwordResets.id, resetRow.id));
+
+    await sendEmail({
+      to: user.email,
+      userId,
+      template: 'passwordChanged',
+      data: { firstName: user.firstName },
+      idempotencyKey: `password-changed:${resetRow.id}`,
+    });
 
     res.json({ message: "Password updated successfully" });
   } catch (error) {
