@@ -148,6 +148,26 @@ export const accommodations = pgTable("accommodations", {
   landlordIdx: index("accommodations_landlord_idx").on(table.landlordId),
 }));
 
+// Individual rentable rooms of a listing. accommodations.availableRooms/totalRooms are a
+// cache derived from this table (see server/roomRoutes.ts syncRoomCounts).
+export const rooms = pgTable("rooms", {
+  id: serial("id").primaryKey(),
+  accommodationId: integer("accommodation_id").references(() => accommodations.id).notNull(),
+  name: text("name").notNull(),
+  monthlyRent: decimal("monthly_rent", { precision: 10, scale: 2 }).notNull(),
+  deposit: decimal("deposit", { precision: 10, scale: 2 }),
+  sizeSqm: integer("size_sqm"),
+  furnished: boolean("furnished").default(false).notNull(),
+  hasPrivateBathroom: boolean("has_private_bathroom").default(false).notNull(),
+  images: text("images").array().default([]),
+  status: text("status").default("available").notNull(), // available, reserved, occupied
+  availableFrom: timestamp("available_from"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  accommodationIdx: index("rooms_accommodation_idx").on(table.accommodationId),
+}));
+
 export const tenantProfiles = pgTable("tenant_profiles", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id).notNull().unique(),
@@ -182,6 +202,7 @@ export const applications = pgTable("applications", {
   id: serial("id").primaryKey(),
   accommodationId: integer("accommodation_id").references(() => accommodations.id).notNull(),
   applicantId: integer("applicant_id").references(() => users.id).notNull(),
+  roomId: integer("room_id").references(() => rooms.id),
   message: text("message").notNull(),
   preferredMoveInDate: timestamp("preferred_move_in_date").notNull(),
   budgetRange: text("budget_range").notNull(),

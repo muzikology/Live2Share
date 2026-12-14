@@ -153,6 +153,13 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
                                           ),
                                           OutlinedButton.icon(
                                             onPressed: () => context.go(
+                                              '/landlord/rooms/${accommodation.id}',
+                                            ),
+                                            icon: const Icon(Icons.bed_outlined, size: 18),
+                                            label: const Text('Rooms'),
+                                          ),
+                                          OutlinedButton.icon(
+                                            onPressed: () => context.go(
                                               '/landlord/tenant-matches/${accommodation.id}',
                                             ),
                                             icon: const Icon(Icons.people_outline, size: 18),

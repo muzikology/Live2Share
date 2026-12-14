@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
+import 'package:live2share/core/models/room.dart';
 import 'package:live2share/core/models/student_user.dart';
 import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/roommate_profiles_widget.dart';
@@ -15,6 +16,10 @@ final accommodationProvider = FutureProvider.family<Accommodation, int>((ref, id
 
 final roommatesProvider = FutureProvider.family<List<StudentUser>, int>((ref, accommodationId) async {
   return ListingsApi.getRoommates(accommodationId);
+});
+
+final roomsProvider = FutureProvider.family<List<Room>, int>((ref, accommodationId) async {
+  return ListingsApi.getRooms(accommodationId);
 });
 
 class AccommodationDetailsPage extends ConsumerWidget {
@@ -224,6 +229,23 @@ class AccommodationDetailsPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 24),
 
+                ...ref.watch(roomsProvider(accommodationId)).maybeWhen(
+                      data: (rooms) => rooms.isEmpty
+                          ? const <Widget>[]
+                          : [
+                              Text(
+                                'Rooms',
+                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (final room in rooms) _buildRoomTile(room),
+                              const SizedBox(height: 24),
+                            ],
+                      orElse: () => const <Widget>[],
+                    ),
+
                 // Amenities
                 Text(
                   'Amenities & Features',
@@ -340,6 +362,33 @@ class AccommodationDetailsPage extends ConsumerWidget {
         style: const TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoomTile(Room room) {
+    final details = [
+      if (room.sizeSqm != null) '${room.sizeSqm} m²',
+      if (room.furnished) 'Furnished',
+      if (room.hasPrivateBathroom) 'Private bathroom',
+    ].join(' • ');
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.bed_outlined),
+        title: Text(room.name),
+        subtitle: details.isEmpty ? null : Text(details),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text('R${room.monthlyRent.toStringAsFixed(0)}/month',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              room.isAvailable ? 'Available' : (room.status == 'reserved' ? 'Reserved' : 'Occupied'),
+              style: TextStyle(color: room.isAvailable ? Colors.green[700] : Colors.grey[600], fontSize: 12),
+            ),
+          ],
         ),
       ),
     );

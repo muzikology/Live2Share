@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:live2share/core/models/accommodation.dart';
 import 'package:live2share/core/models/application.dart';
+import 'package:live2share/core/models/room.dart';
 import 'package:live2share/core/models/student_user.dart';
 import 'package:live2share/core/services/dio_api_service.dart' as dio_api;
 
@@ -142,6 +143,7 @@ class ListingsApi {
     required String message,
     required DateTime preferredMoveInDate,
     required String budgetRange,
+    int? roomId,
   }) async {
     try {
       final response = await _send('POST', '/applications', data: {
@@ -151,12 +153,40 @@ class ListingsApi {
         'preferredMoveInDate': preferredMoveInDate.toIso8601String(),
         'budgetRange': budgetRange,
         'status': 'pending',
+        if (roomId != null) 'roomId': roomId,
       });
       if (response.statusCode == 201) return Application.fromJson(response.data);
       throw Exception(_message(
           response, 'Failed to create application: ${response.statusCode}'));
     } catch (e) {
       throw Exception('Failed to create application: $e');
+    }
+  }
+
+  static Future<List<Room>> getRooms(int accommodationId) async {
+    final response = await _send('GET', '/accommodations/$accommodationId/rooms');
+    if (!_ok(response)) {
+      throw Exception(_message(response, 'Failed to load rooms: ${response.statusCode}'));
+    }
+    return (response.data as List).map((j) => Room.fromJson(j)).toList();
+  }
+
+  static Future<Room> createRoom(int accommodationId, Map<String, dynamic> data) async {
+    final response = await _send('POST', '/accommodations/$accommodationId/rooms', data: data);
+    if (response.statusCode == 201) return Room.fromJson(response.data);
+    throw Exception(_message(response, 'Failed to add room: ${response.statusCode}'));
+  }
+
+  static Future<Room> updateRoom(int accommodationId, int roomId, Map<String, dynamic> data) async {
+    final response = await _send('PUT', '/accommodations/$accommodationId/rooms/$roomId', data: data);
+    if (_ok(response)) return Room.fromJson(response.data);
+    throw Exception(_message(response, 'Failed to update room: ${response.statusCode}'));
+  }
+
+  static Future<void> deleteRoom(int accommodationId, int roomId) async {
+    final response = await _send('DELETE', '/accommodations/$accommodationId/rooms/$roomId');
+    if (!_ok(response)) {
+      throw Exception(_message(response, 'Failed to delete room: ${response.statusCode}'));
     }
   }
 

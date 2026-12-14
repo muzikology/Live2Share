@@ -2,10 +2,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
-import { accommodations, applicationEvents, applications, users } from "@shared/schema";
+import { accommodations, applicationEvents, applications, rooms, users } from "@shared/schema";
 import { authenticateToken, type AuthRequest } from "./auth";
 import { applicantSummary, isPubliclyVisible } from "./listingPrivacy";
 import { positiveIntParam } from "./params";
+import { syncRoomCounts } from "./roomRoutes";
 
 const router = Router();
 router.param("id", positiveIntParam);
@@ -15,6 +16,7 @@ const ACTIVE_STATUSES = ["pending", "approved"];
 
 const createApplicationSchema = z.object({
   accommodationId: z.coerce.number().int().positive(),
+  roomId: z.coerce.number().int().positive().optional(),
   message: z.string().min(1),
   preferredMoveInDate: z.coerce.date(),
   budgetRange: z.string().min(1),
@@ -40,6 +42,23 @@ router.post("/applications", authenticateToken, async (req: AuthRequest, res) =>
       return res.status(409).json({ message: "This listing has no available rooms" });
     }
 
+    // Listings that define rooms are applied to per room; others keep the whole-listing flow.
+    const listingRooms = await db
+      .select({ id: rooms.id, status: rooms.status })
+      .from(rooms)
+      .where(eq(rooms.accommodationId, data.accommodationId));
+    if (listingRooms.length > 0) {
+      if (!data.roomId) {
+        return res.status(400).json({ message: "Choose a room to apply for" });
+      }
+      const room = listingRooms.find((r) => r.id === data.roomId);
+      if (!room) return res.status(400).json({ message: "That room does not belong to this listing" });
+      if (room.status !== "available") {
+        return res.status(409).json({ message: "That room is no longer available" });
+      }
+    } else if (data.roomId) {
+      return res.status(400).json({ message: "This listing has no rooms to choose from" });
+    }
     // The check and insert share a transaction with a per-listing/applicant advisory lock
     // so concurrent submissions cannot create duplicates.
     const created = await db.transaction(async (tx) => {
@@ -195,6 +214,18 @@ router.patch("/applications/:id/status", authenticateToken, async (req: AuthRequ
         return { code: 409 as const, message: "This listing has no available rooms" };
       }
 
+      const roomId = row.application.roomId;
+      if (roomId && status === "approved") {
+        const [reserved] = await tx
+          .update(rooms)
+          .set({ status: "reserved", updatedAt: new Date() })
+          .where(and(eq(rooms.id, roomId), eq(rooms.status, "available")))
+          .returning({ id: rooms.id });
+        if (!reserved) {
+          return { code: 409 as const, message: "That room is no longer available" };
+        }
+      }
+
       const [updated] = await tx
         .update(applications)
         .set({
@@ -212,6 +243,15 @@ router.patch("/applications/:id/status", authenticateToken, async (req: AuthRequ
         toStatus: status,
         reason: reason ?? null,
       });
+      if (roomId) {
+        if (from === "approved" && (status === "cancelled" || status === "rejected")) {
+          await tx
+            .update(rooms)
+            .set({ status: "available", updatedAt: new Date() })
+            .where(and(eq(rooms.id, roomId), eq(rooms.status, "reserved")));
+        }
+        await syncRoomCounts(tx, row.application.accommodationId);
+      }
       return { code: 200 as const, updated };
     });
 

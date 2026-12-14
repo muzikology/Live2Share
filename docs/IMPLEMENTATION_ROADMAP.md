@@ -12,7 +12,7 @@ Status values: Not started, In progress, Implemented, Tested, Blocked. "Tested" 
 | 5 | 1d Error middleware, `/health`, id validation (M4, M9) | S | - | Tested |
 | 6 | Flutter foundation: `AppConfig` (dart-define base URL, https required in release; `config/*.json` per environment via `--dart-define-from-file`), secure `TokenStore` (keystore + legacy migration), GoRouter auth guard, single HTTP stack (`ApiService.shared` Dio + `ListingsApi`; `http` package removed) with 401 sign-out. Not yet exercised on a device/emulator | M | - | Tested (unit/widget only) |
 | 7 | Phase 2 search: pagination, SQL filters, listing type, indexes | M-L | 1c, DB decisions | Tested (backend integration + Flutter widget tests; not yet run on a device). Migration `0003`: `listing_type`, `sale_price`, search indexes. Search paginates (`limit` default 20, max 100; `offset`), filters/sorts/distance in SQL, `total` is the full match count. Sale listings use `salePrice`; rent filters apply to the price of the listing type. Dev DBs created with `db:push` have no migration history: apply new migrations with psql or recreate the DB. |
-| 8 | Phase 3 rooms model | L | 7 | Not started |
+| 8 | Phase 3 rooms model | L | 7 | Tested (backend: rooms table, room CRUD, apply-to-room, approve/cancel reserve/release, integration test). Flutter room list, apply picker and landlord Rooms page are implemented but not yet exercised on a device |
 | 9 | Phase 7 block/report/moderation + admin endpoints | M-L | 1b | Not started |
 | 10 | Messaging permissions + block integration | M | 9 | Not started |
 | 11 | Phase 4 matching v2 (constraints, explanations, visibility, config) | M-L | 9 | Not started |

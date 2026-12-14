@@ -13,6 +13,7 @@ import reviewRoutes from "./reviewRoutes";
 import adminRoutes from "./adminRoutes";
 import applicationRoutes from "./applicationRoutes";
 import imageRoutes, { UPLOAD_DIR } from "./imageRoutes";
+import roomRoutes from "./roomRoutes";
 import { setupWebSocket } from "./websocket";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -34,6 +35,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/users", userRoutes);
   app.use("/api/roommates", roommateRoutes);
   app.use("/api/accommodations", accommodationRoutes);
+  app.use("/api/accommodations", roomRoutes);
   app.use("/api/accommodations", imageRoutes);
   app.use("/api/messages", messageRoutes);
   app.use("/api/reviews", reviewRoutes);

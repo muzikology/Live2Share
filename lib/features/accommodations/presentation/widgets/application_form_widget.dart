@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:live2share/core/services/listings_api.dart';
+import 'package:live2share/core/models/room.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:live2share/core/services/auth_service.dart';
 
@@ -26,6 +27,19 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
   final _messageController = TextEditingController();
   DateTime? _selectedMoveInDate;
   String? _selectedBudgetRange;
+  List<Room> _rooms = const [];
+  int? _selectedRoomId;
+
+  @override
+  void initState() {
+    super.initState();
+    ListingsApi.getRooms(widget.accommodationId).then((rooms) {
+      if (mounted) setState(() => _rooms = rooms);
+    }).catchError((_) {
+      // Listings without rooms (or a failed lookup) fall back to the whole-listing flow;
+      // the server still enforces a room choice where one is required.
+    });
+  }
 
   final List<String> _budgetRanges = [
     'R2000-R4000',
@@ -65,6 +79,25 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
               controller: widget.scrollController,
               padding: const EdgeInsets.only(bottom: 100),
               children: [
+                if (_rooms.isNotEmpty) ...[
+                  DropdownButtonFormField<int>(
+                    value: _selectedRoomId,
+                    decoration: const InputDecoration(
+                      labelText: 'Room',
+                      prefixIcon: Icon(Icons.bed_outlined),
+                    ),
+                    items: [
+                      for (final room in _rooms.where((r) => r.isAvailable))
+                        DropdownMenuItem(
+                          value: room.id,
+                          child: Text('${room.name} - R${room.monthlyRent.toStringAsFixed(0)}/month'),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _selectedRoomId = value),
+                    validator: (value) => value == null ? 'Please choose a room' : null,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 // Move-in Date
                 TextFormField(
                   readOnly: true,
@@ -228,6 +261,7 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
         message: message,
         preferredMoveInDate: DateTime.parse(moveIn),
         budgetRange: budget,
+        roomId: _selectedRoomId,
       );
 
       widget.onSuccess();
