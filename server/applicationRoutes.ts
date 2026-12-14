@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
 import { accommodations, applicationEvents, applications, rooms, users } from "@shared/schema";
-import { authenticateToken, type AuthRequest } from "./auth";
+import { authenticateToken, requireLandlord, type AuthRequest } from "./auth";
 import { applicantSummary, isPubliclyVisible } from "./listingPrivacy";
 import { positiveIntParam } from "./params";
 import { syncRoomCounts } from "./roomRoutes";
@@ -170,6 +170,58 @@ router.get("/applications/mine", authenticateToken, async (req: AuthRequest, res
   } catch (error) {
     console.error("Fetch my applications error:", error);
     res.status(500).json({ message: "Failed to fetch applications" });
+  }
+});
+
+// GET /api/landlord/summary - per-listing counts and totals for the landlord dashboard
+router.get("/landlord/summary", authenticateToken, requireLandlord, async (req: AuthRequest, res) => {
+  try {
+    const listings = await db.select({
+      id: accommodations.id,
+      title: accommodations.title,
+      status: accommodations.status,
+      listingStatus: accommodations.listingStatus,
+      viewCount: accommodations.viewCount,
+    }).from(accommodations)
+      .where(and(eq(accommodations.landlordId, req.userId!), eq(accommodations.isActive, true)));
+    const ids = listings.map(l => l.id);
+
+    const appCounts = ids.length ? await db
+      .select({ accommodationId: applications.accommodationId, status: applications.status, n: sql<number>`count(*)::int` })
+      .from(applications)
+      .where(inArray(applications.accommodationId, ids))
+      .groupBy(applications.accommodationId, applications.status) : [];
+    const roomCounts = ids.length ? await db
+      .select({ accommodationId: rooms.accommodationId, status: rooms.status, n: sql<number>`count(*)::int` })
+      .from(rooms)
+      .where(inArray(rooms.accommodationId, ids))
+      .groupBy(rooms.accommodationId, rooms.status) : [];
+
+    const tally = (rows: { accommodationId: number; status: string; n: number }[], id: number) =>
+      Object.fromEntries(rows.filter(r => r.accommodationId === id).map(r => [r.status, r.n]));
+
+    const perListing = listings.map(l => ({
+      ...l,
+      viewCount: l.viewCount ?? 0,
+      applications: tally(appCounts, l.id),
+      rooms: tally(roomCounts, l.id),
+    }));
+    const sum = (pick: (l: (typeof perListing)[number]) => number) => perListing.reduce((t, l) => t + pick(l), 0);
+    res.json({
+      totals: {
+        listings: perListing.length,
+        pendingApplications: sum(l => l.applications.pending ?? 0),
+        approvedApplications: sum(l => l.applications.approved ?? 0),
+        availableRooms: sum(l => l.rooms.available ?? 0),
+        reservedRooms: sum(l => l.rooms.reserved ?? 0),
+        occupiedRooms: sum(l => l.rooms.occupied ?? 0),
+        views: sum(l => l.viewCount),
+      },
+      listings: perListing,
+    });
+  } catch (error) {
+    console.error("Landlord summary error:", error);
+    res.status(500).json({ message: "Failed to load dashboard summary" });
   }
 });
 

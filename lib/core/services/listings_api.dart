@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:live2share/core/models/accommodation.dart';
 import 'package:live2share/core/models/application.dart';
+import 'package:live2share/core/models/landlord_summary.dart';
 import 'package:live2share/core/models/room.dart';
 import 'package:live2share/core/models/student_user.dart';
 import 'package:live2share/core/services/dio_api_service.dart' as dio_api;
@@ -178,6 +179,14 @@ class ListingsApi {
     final response = await _send('POST', '/blocks', data: {'userId': userId});
     if (response.statusCode == 201) return;
     throw Exception(_message(response, 'Failed to block user: ${response.statusCode}'));
+  }
+
+  static Future<LandlordSummary> getLandlordSummary() async {
+    final response = await _send('GET', '/landlord/summary');
+    if (!_ok(response)) {
+      throw Exception(_message(response, 'Failed to load summary: ${response.statusCode}'));
+    }
+    return LandlordSummary.fromJson(response.data as Map<String, dynamic>);
   }
 
   static Future<List<Room>> getRooms(int accommodationId) async {

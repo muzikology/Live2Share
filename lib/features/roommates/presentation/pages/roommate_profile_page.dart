@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/models/models.dart';
 import '../../../../core/services/dio_api_service.dart';
+import '../../../../core/services/listings_api.dart';
 
 class RoommateProfilePage extends ConsumerStatefulWidget {
   const RoommateProfilePage({super.key, required this.userId});
@@ -21,6 +22,7 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
     'budget': 'Budget',
     'location': 'Location',
     'lifestyle': 'Lifestyle',
+    'preferences': 'House preferences',
     'cleanliness': 'Cleanliness',
     'routine': 'Daily routine',
     'moveIn': 'Move-in date',
@@ -29,6 +31,9 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
   User? _user;
   int? _score;
   List<Map<String, dynamic>> _factors = [];
+  List<String> _reasons = [];
+  List<String> _concerns = [];
+  List<String> _missing = [];
   bool _isLoading = true;
   String? _error;
   bool _sending = false;
@@ -57,6 +62,9 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
         _user = user;
         _score = (data['score'] as num?)?.toInt();
         _factors = factors;
+        _reasons = List<String>.from(data['reasons'] as List? ?? const []);
+        _concerns = List<String>.from(data['concerns'] as List? ?? const []);
+        _missing = List<String>.from(data['missing'] as List? ?? const []);
         _isLoading = false;
       });
     } catch (e) {
@@ -65,6 +73,37 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
         _error = e.toString();
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _blockUser() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Block this user?'),
+        content: const Text(
+            'You will no longer see each other in matches and neither of you can message the other. You can unblock later.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Block')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ListingsApi.blockUser(widget.userId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('User blocked')));
+      context.pop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', ''))));
     }
   }
 
@@ -97,7 +136,20 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
     final user = _user;
     final hasProfile = !_isLoading && _error == null && user != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Roommate profile')),
+      appBar: AppBar(
+        title: const Text('Roommate profile'),
+        actions: [
+          if (hasProfile)
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'block') _blockUser();
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'block', child: Text('Block user')),
+              ],
+            ),
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : !hasProfile
@@ -178,6 +230,30 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
                                     'Only preferences available for both people count. A match does not verify identity or safety.',
                                   ),
                                   const SizedBox(height: 16),
+                                  for (final reason in _reasons)
+                                    ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.check_circle,
+                                          color: Colors.green),
+                                      title: Text(reason),
+                                    ),
+                                  for (final concern in _concerns)
+                                    ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.warning_amber,
+                                          color: Colors.orange),
+                                      title: Text(concern),
+                                    ),
+                                  if (_missing.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: Text(
+                                        'Not compared (missing data): ${_missing.join(', ')}',
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    ),
                                   for (final factor in _factors)
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 8),

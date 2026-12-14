@@ -96,6 +96,17 @@ async function run() {
   assert.equal(detail.availableRooms, 1);
   await call(`/applications/${appB.id}/status`, "PATCH", 409, landlord.token, { status: "approved" });
 
+  // Dashboard summary reflects applications and rooms, and is landlord-only.
+  await call("/landlord/summary", "GET", 401);
+  await call("/landlord/summary", "GET", 403, tenantA.token);
+  const summary = await call("/landlord/summary", "GET", 200, landlord.token);
+  assert.equal(summary.totals.listings, 1);
+  assert.equal(summary.totals.pendingApplications, 1);
+  assert.equal(summary.totals.approvedApplications, 1);
+  assert.equal(summary.totals.reservedRooms, 1);
+  assert.equal(summary.totals.availableRooms, 1);
+  assert.equal(summary.listings[0].id, listing.id);
+  assert.equal((await call("/landlord/summary", "GET", 200, other.token)).totals.listings, 0);
   // Reserved rooms cannot be applied for or deleted while applications exist.
   const tenantC = await register("tenant", "c");
   await call("/applications", "POST", 409, tenantC.token, application(listing.id, { roomId: room1.id }));

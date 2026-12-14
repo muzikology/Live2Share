@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
+import 'package:live2share/core/models/landlord_summary.dart';
 import 'package:live2share/core/services/listings_api.dart';
 
 class LandlordDashboardPage extends StatefulWidget {
@@ -14,6 +15,7 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
   bool _isLoading = true;
   String? _errorMessage;
   List<Accommodation> _listings = [];
+  LandlordSummary? _summary;
 
   @override
   void initState() {
@@ -29,9 +31,12 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
 
     try {
       final listings = await ListingsApi.getMyListings();
+      // The summary is supplementary; the dashboard still works without it.
+      final summary = await ListingsApi.getLandlordSummary().then<LandlordSummary?>((s) => s).catchError((_) => null);
       if (!mounted) return;
       setState(() {
         _listings = listings;
+        _summary = summary;
         _isLoading = false;
       });
     } catch (e) {
@@ -41,6 +46,34 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
         _isLoading = false;
       });
     }
+  }
+
+  Widget _buildSummary(BuildContext context) {
+    final summary = _summary;
+    if (summary == null) return const SizedBox.shrink();
+    Widget tile(String label, int value, IconData icon) => Expanded(
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                children: [
+                  Icon(icon),
+                  const SizedBox(height: 4),
+                  Text('$value', style: Theme.of(context).textTheme.titleLarge),
+                  Text(label, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          ),
+        );
+    return Row(
+      children: [
+        tile('Listings', summary.listings, Icons.home_work_outlined),
+        tile('Pending', summary.pendingApplications, Icons.hourglass_top),
+        tile('Approved', summary.approvedApplications, Icons.check_circle_outline),
+        tile('Views', summary.views, Icons.visibility_outlined),
+      ],
+    );
   }
 
   @override
@@ -118,10 +151,13 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.all(16),
-                          itemCount: _listings.length,
+                          itemCount: _listings.length + 1,
                           separatorBuilder: (_, __) => const SizedBox(height: 12),
                           itemBuilder: (context, index) {
-                            final accommodation = _listings[index];
+                            if (index == 0) return _buildSummary(context);
+                            final accommodation = _listings[index - 1];
+                            final stats = _summary?.byListing[accommodation.id];
+                            final pending = stats?.pendingApplications ?? 0;
                             return Card(
                               child: ListTile(
                                 onTap: () => context.go('/accommodation/${accommodation.id}'),
@@ -139,7 +175,9 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
                                       const SizedBox(height: 4),
                                       Text('R ${accommodation.monthlyRent.toStringAsFixed(0)} / month'),
                                       const SizedBox(height: 4),
-                                      Text('${accommodation.availableRooms} rooms available'),
+                                      Text(stats == null
+                                          ? '${accommodation.availableRooms} rooms available'
+                                          : '${stats.availableRooms} available · ${stats.reservedRooms} reserved · ${stats.occupiedRooms} occupied · ${stats.views} views'),
                                       const SizedBox(height: 8),
                                       Wrap(
                                         spacing: 8,
@@ -149,7 +187,9 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
                                               '/landlord/applications/${accommodation.id}',
                                             ),
                                             icon: const Icon(Icons.assignment_outlined, size: 18),
-                                            label: const Text('Applications'),
+                                            label: Text(pending > 0
+                                                ? 'Applications ($pending pending)'
+                                                : 'Applications'),
                                           ),
                                           OutlinedButton.icon(
                                             onPressed: () => context.go(
@@ -171,10 +211,14 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
                                   ),
                                 ),
                                 trailing: Chip(
-                                  label: Text(accommodation.isActive ? 'Active' : 'Draft'),
-                                  backgroundColor: accommodation.isActive
-                                      ? Colors.green[100]
-                                      : Colors.orange[100],
+                                  label: Text(stats?.isSuspended == true
+                                      ? 'Suspended'
+                                      : accommodation.isActive ? 'Active' : 'Draft'),
+                                  backgroundColor: stats?.isSuspended == true
+                                      ? Colors.red[100]
+                                      : accommodation.isActive
+                                          ? Colors.green[100]
+                                          : Colors.orange[100],
                                 ),
                               ),
                             );
