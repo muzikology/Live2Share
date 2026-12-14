@@ -45,7 +45,8 @@ async function run() {
     bathrooms: 1,
   };
   const rents = [3000, 4000, 5000, 6000, 7000];
-  for (const [i, rent] of rents.entries()) {
+  for (let i = 0; i < rents.length; i++) {
+    const rent = rents[i];
     await call("/accommodations", "POST", 201, token, {
       ...base,
       title: `Rental ${i}`,
