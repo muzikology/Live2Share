@@ -4,8 +4,11 @@ import { db } from "./db";
 import { messages, users } from "@shared/schema";
 import { eq, and, or, desc } from "drizzle-orm";
 import { authenticateToken, type AuthRequest } from "./auth";
+import { positiveIntParam } from "./params";
 
 const router = Router();
+router.param("id", positiveIntParam);
+router.param("userId", positiveIntParam);
 
 // GET /api/messages/conversations - Get all conversations for current user
 router.get("/conversations", authenticateToken, async (req: AuthRequest, res) => {

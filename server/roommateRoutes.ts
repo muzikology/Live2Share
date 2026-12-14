@@ -7,8 +7,11 @@ import { alias } from "drizzle-orm/pg-core";
 import { authenticateToken, requireTenant, type AuthRequest } from "./auth";
 import { getCompatibilityBreakdown } from "./compatibility";
 import { publicProfile } from "./publicProfile";
+import { positiveIntParam } from "./params";
 
 const router = Router();
+router.param("id", positiveIntParam);
+router.param("userId", positiveIntParam);
 const tenantWithHousing = (where: SQL | undefined) => db
   .select({ user: users, housing: tenantProfiles })
   .from(users)

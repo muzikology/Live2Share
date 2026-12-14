@@ -5,7 +5,7 @@ export {};
 
 async function run() {
   try {
-    const base = 'http://localhost:5000/api/auth';
+    const base = `${process.env.API_URL || 'http://localhost:5000'}/api/auth`;
 
     const unique = Date.now();
     const email = `ci_test_${unique}@example.com`;

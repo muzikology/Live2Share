@@ -574,7 +574,9 @@ class _PropertyDetailsPageState extends ConsumerState<PropertyDetailsPage> {
                             ],
                           ],
                         ),
-                        subtitle: Text(accommodation.landlord!.email),
+                        subtitle: Text(accommodation.landlord!.isVerified
+                            ? 'Verified advertiser'
+                            : 'Advertiser'),
                         trailing: IconButton(
                           icon: const Icon(Icons.message),
                           onPressed: _contactLandlord,

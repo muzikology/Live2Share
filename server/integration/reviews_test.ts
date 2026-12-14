@@ -5,8 +5,9 @@ export {};
 
 async function run() {
   try {
-    const baseAuth = 'http://localhost:5000/api/auth';
-    const baseAcc = 'http://localhost:5000/api/accommodations';
+    const API = `${process.env.API_URL || 'http://localhost:5000'}/api`;
+    const baseAuth = `${API}/auth`;
+    const baseAcc = `${API}/accommodations`;
 
     const unique = Date.now();
     const email = `ci_rev_${unique}@example.com`;
@@ -32,13 +33,13 @@ async function run() {
     const accId = accommodations[0].id;
 
     console.log('Submitting review for accommodation', accId);
-    const reviewRes = await fetch(`http://localhost:5000/api/reviews/accommodations/${accId}`, {
+    const reviewRes = await fetch(`${API}/reviews/accommodations/${accId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ rating: 4, comment: 'Nice place for students' })
     });
     if (reviewRes.status !== 201 && reviewRes.status !== 200) { console.error('Review submit failed', reviewRes.status, await reviewRes.text()); process.exit(1); }
 
     console.log('Fetching reviews to verify');
-    const getRes = await fetch(`http://localhost:5000/api/reviews/accommodations/${accId}`);
+    const getRes = await fetch(`${API}/reviews/accommodations/${accId}`);
     if (getRes.status !== 200) { console.error('Failed to fetch reviews', getRes.status); process.exit(1); }
     const { reviews } = await getRes.json();
     if (!Array.isArray(reviews) || reviews.length === 0) { console.error('No reviews found after submit'); process.exit(1); }

@@ -15,6 +15,13 @@
       "when": 1797256382539,
       "tag": "0001_tense_black_bird",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797261380201,
+      "tag": "0002_application_events",
+      "breakpoints": true
     }
   ]
 }

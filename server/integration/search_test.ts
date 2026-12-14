@@ -5,7 +5,7 @@ export {};
 
 async function run() {
   try {
-    const url = 'http://localhost:5000/api/accommodations/search?city=Johannesburg&minRent=0&maxRent=999999';
+    const url = `${process.env.API_URL || 'http://localhost:5000'}/api/accommodations/search?city=Johannesburg&minRent=0&maxRent=999999`;
     console.log('Requesting', url);
     const res = await fetch(url);
     const body = await res.text();

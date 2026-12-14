@@ -183,15 +183,17 @@ class _TenantMatchesPageState extends State<TenantMatchesPage> {
                                     const SizedBox(height: 12),
                                     Text(tenant.bio!),
                                   ],
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      const Icon(Icons.email_outlined, size: 16, color: Colors.blueGrey),
-                                      const SizedBox(width: 6),
-                                      Expanded(child: Text(tenant.email, overflow: TextOverflow.ellipsis)),
-                                    ],
-                                  ),
-                                  if (tenant.phone != null) ...[
+                                  if (tenant.email.isNotEmpty) ...[
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.email_outlined, size: 16, color: Colors.blueGrey),
+                                        const SizedBox(width: 6),
+                                        Expanded(child: Text(tenant.email, overflow: TextOverflow.ellipsis)),
+                                      ],
+                                    ),
+                                  ],
+                                  if (tenant.phone != null && tenant.phone!.isNotEmpty) ...[
                                     const SizedBox(height: 6),
                                     Row(
                                       children: [

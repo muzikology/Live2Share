@@ -5,8 +5,9 @@ export {};
 
 async function run() {
   try {
-    const baseAuth = 'http://localhost:5000/api/auth';
-    const baseAcc = 'http://localhost:5000/api/accommodations';
+    const API = `${process.env.API_URL || 'http://localhost:5000'}/api`;
+    const baseAuth = `${API}/auth`;
+    const baseAcc = `${API}/accommodations`;
 
     const unique = Date.now();
     const email = `ci_app_${unique}@example.com`;
@@ -63,7 +64,7 @@ async function run() {
       budgetRange: '5000-10000'
     };
 
-    res = await fetch('http://localhost:5000/api/applications', {
+    res = await fetch(`${API}/applications`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
       body: JSON.stringify(applicationPayload),

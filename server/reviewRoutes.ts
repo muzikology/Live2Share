@@ -4,8 +4,11 @@ import { db } from "./db";
 import { reviews, userReviews, users } from "@shared/schema";
 import { eq, and, desc, avg, count } from "drizzle-orm";
 import { authenticateToken, requireTenant, type AuthRequest } from "./auth";
+import { positiveIntParam } from "./params";
 
 const router = Router();
+router.param("id", positiveIntParam);
+router.param("reviewId", positiveIntParam);
 
 const reviewerColumns = {
   id: users.id,

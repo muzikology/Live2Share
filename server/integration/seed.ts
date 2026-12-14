@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import { eq } from 'drizzle-orm';
 import { db } from '../db';
 import { users, accommodations } from '@shared/schema';
 
@@ -8,7 +9,7 @@ async function seed() {
 
     // create a test landlord
     const passwordHash = await bcrypt.hash('password123', 10);
-    const [landlord] = await db.insert(users).values({
+    const [created] = await db.insert(users).values({
       username: 'landlord1',
       email: 'landlord1@example.com',
       password: passwordHash,
@@ -17,9 +18,16 @@ async function seed() {
       userType: 'landlord',
       createdAt: new Date(),
       updatedAt: new Date(),
-    }).returning();
+    }).onConflictDoNothing().returning();
+    const landlord = created ?? (await db.select().from(users).where(eq(users.username, 'landlord1')))[0];
 
-    // create a sample accommodation
+    // create a sample accommodation unless this landlord already has one
+    const existing = await db.select({ id: accommodations.id }).from(accommodations)
+      .where(eq(accommodations.landlordId, Number(landlord.id))).limit(1);
+    if (existing.length > 0) {
+      console.log('Seed already present:', { landlordId: landlord.id, accommodationId: existing[0].id });
+      process.exit(0);
+    }
     const [acc] = await db.insert(accommodations).values({
       title: 'Test House',
       description: 'A test accommodation',

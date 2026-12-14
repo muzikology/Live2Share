@@ -3,6 +3,8 @@ import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { registerRoutes } from "./routes";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
 import * as dotenv from "dotenv";
 
 // Load environment variables
@@ -24,8 +26,11 @@ const app = express();
 console.log(`NODE_ENV: ${process.env.NODE_ENV}`);
 // JSON API only: helmet's defaults (including a restrictive CSP) are appropriate.
 app.use(helmet());
+// The mobile app does not use CORS. Cross-origin browser access is only enabled for
+// explicitly listed origins in production; development stays open.
+const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean);
 app.use(cors({
-  origin: process.env.ALLOWED_ORIGINS?.split(",") || "*",
+  origin: allowedOrigins?.length ? allowedOrigins : process.env.NODE_ENV === "production" ? false : "*",
   credentials: true,
 }));
 
@@ -65,18 +70,38 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  const server = await registerRoutes(app);
-
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-
-    res.status(status).json({ message });
-    throw err;
+  // Liveness/readiness probe for the host's health checks. No auth, no data exposed.
+  app.get("/api/health", async (_req, res) => {
+    try {
+      await db.execute(sql`select 1`);
+      res.json({ status: "ok" });
+    } catch (error) {
+      console.error("Health check failed:", error);
+      res.status(503).json({ status: "unavailable" });
+    }
   });
 
-  // API server on port 5000, matching the mobile app's base URL.
-  const port = 5000;
+  const server = await registerRoutes(app);
+
+  app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) return next(err);
+
+    // Malformed JSON and oversized bodies are client errors, not server faults.
+    const status = err.type === "entity.parse.failed" ? 400 : err.status || err.statusCode || 500;
+    if (status >= 500) {
+      console.error(`Unhandled error on ${req.method} ${req.path}:`, err);
+    }
+    const message = status >= 500 && process.env.NODE_ENV === "production"
+      ? "Internal Server Error"
+      : status === 400 && err.type === "entity.parse.failed"
+        ? "Invalid JSON body"
+        : err.message || "Internal Server Error";
+
+    res.status(status).json({ message });
+  });
+
+  // Defaults to 5000, matching the mobile app's base URL.
+  const port = Number(process.env.PORT) || 5000;
   server.listen({
     port,
     host: "0.0.0.0",

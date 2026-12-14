@@ -182,6 +182,17 @@ export const applications = pgTable("applications", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// Append-only audit trail of application status changes.
+export const applicationEvents = pgTable("application_events", {
+  id: serial("id").primaryKey(),
+  applicationId: integer("application_id").references(() => applications.id).notNull(),
+  actorId: integer("actor_id").references(() => users.id).notNull(),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Roommate matching and requests
 export const roommateRequests = pgTable("roommate_requests", {
   id: serial("id").primaryKey(),
@@ -338,6 +349,7 @@ export type Roommate = typeof roommates.$inferSelect;
 
 export type InsertApplication = z.infer<typeof insertApplicationSchema>;
 export type Application = typeof applications.$inferSelect;
+export type ApplicationEvent = typeof applicationEvents.$inferSelect;
 
 export type InsertRentalAgreement = z.infer<typeof insertRentalAgreementSchema>;
 export type RentalAgreement = typeof rentalAgreements.$inferSelect;

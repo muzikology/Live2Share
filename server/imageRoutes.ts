@@ -9,6 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import { accommodations } from "@shared/schema";
 import { authenticateToken, requireLandlord, type AuthRequest } from "./auth";
+import { positiveIntParam } from "./params";
 
 export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || "uploads");
 
@@ -48,6 +49,7 @@ function publicBaseUrl(req: AuthRequest): string {
 }
 
 const router = Router();
+router.param("id", positiveIntParam);
 
 // Only the listing owner (or an admin) may add images; checked before the body is read.
 async function requireListingOwner(req: AuthRequest, res: Response, next: NextFunction) {

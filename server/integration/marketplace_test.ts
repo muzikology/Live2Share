@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const base = "http://localhost:5000/api";
+const base = `${process.env.API_URL || "http://localhost:5000"}/api`;
 const runId = Date.now();
 
 async function call(path: string, method: string, status: number, token?: string, data?: unknown) {

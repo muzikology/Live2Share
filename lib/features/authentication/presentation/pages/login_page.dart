@@ -215,7 +215,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           try {
                             final apiService = ref.read(apiServiceProvider);
                             final authService = AuthService(apiService.dio);
-                            final response = await authService.requestPasswordReset(email: email);
+                            await authService.requestPasswordReset(email: email);
 
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(

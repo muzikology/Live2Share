@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
 import { users, tenantProfiles } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { authenticateToken, type AuthRequest } from "./auth";
 import { publicProfile } from "./publicProfile";
 
@@ -47,8 +47,10 @@ const tenantPreferenceSchema = z.object({
 });
 
 // GET /api/users/:id - Get public user profile
-router.get("/:id", async (req, res) => {
+router.get("/:id", async (req, res, next) => {
   try {
+    // Non-numeric segments (e.g. "search") belong to later routes.
+    if (!/^\d+$/.test(req.params.id)) return next();
     const userId = parseInt(req.params.id);
     const user = await db.query.users.findFirst({
       where: eq(users.id, userId),
@@ -189,33 +191,29 @@ router.post("/me/verification-documents", authenticateToken, async (req: AuthReq
   }
 });
 
-// GET /api/users/search - Search for users (roommates)
+// GET /api/users/search - Search for roommates (public profile fields only)
 router.get("/search", authenticateToken, async (req: AuthRequest, res) => {
   try {
-    const { 
-      university,
-      studyField,
-      gender,
-      lifestyle,
-      minCleanliness,
-      maxNoise
-    } = req.query;
+    const filters = z.object({
+      university: z.string().optional(),
+      studyField: z.string().optional(),
+    }).safeParse(req.query);
+    if (!filters.success) {
+      return res.status(400).json({ message: "Invalid search filters" });
+    }
+    const { university, studyField } = filters.data;
 
-    let query = db.select().from(users).where(eq(users.userType, "tenant"));
-    const results = await query;
+    const results = await db.select().from(users)
+      .where(and(eq(users.userType, "tenant"), ne(users.id, req.userId!)))
+      .limit(50);
 
-    const publicResults = results.map(user => {
-      const { 
-        password, 
-        verificationDocuments,
-        emergencyContactName,
-        emergencyContactPhone,
-        ...publicProfile 
-      } = user;
-      return publicProfile;
-    });
-
-    res.json(publicResults);
+    res.json(
+      results
+        .filter((user) =>
+          (!university || user.university?.toLowerCase() === university.toLowerCase()) &&
+          (!studyField || user.studyField?.toLowerCase() === studyField.toLowerCase()))
+        .map(publicProfile),
+    );
   } catch (error) {
     console.error("Search users error:", error);
     res.status(500).json({ message: "Failed to search users" });

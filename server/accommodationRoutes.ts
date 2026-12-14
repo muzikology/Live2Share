@@ -1,11 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
-import { accommodations, favorites, users, roommates, tenantProfiles } from "@shared/schema";
+import { accommodations, applications, favorites, users, roommates, tenantProfiles } from "@shared/schema";
 import { eq, and, gte, lte, sql, or, isNull, inArray } from "drizzle-orm";
 import { authenticateToken, requireLandlord, requireTenant, optionalAuth, type AuthRequest } from "./auth";
+import { canSeePrivateListingData, isPubliclyVisible, redactListing } from "./listingPrivacy";
+import { positiveIntParam } from "./params";
 
 const router = Router();
+router.param("id", positiveIntParam);
 
 // Helper function to convert snake_case to camelCase
 function toCamelCase(obj: any): any {
@@ -234,7 +237,7 @@ router.get(["/search", "/"], optionalAuth, async (req: AuthRequest, res) => {
       }));
     }
 
-    const mapped = sortedResults.map(r => toCamelCase(r));
+    const mapped = sortedResults.map(r => toCamelCase(redactListing(r, req)));
     if (req.path === "/") {
       return res.json(mapped);
     }
@@ -298,7 +301,7 @@ router.get("/matches", authenticateToken, requireTenant, async (req: AuthRequest
       .filter(property => property.matchScore >= 40)
       .sort((a, b) => b.matchScore - a.matchScore)
       .slice(0, 20)
-      .map(item => toCamelCase(item));
+      .map(item => toCamelCase(redactListing(item, req)));
 
     res.json({
       total: scoredMatches.length,
@@ -336,8 +339,6 @@ router.get("/:id/tenant-matches", authenticateToken, requireLandlord, async (req
         id: users.id,
         firstName: users.firstName,
         lastName: users.lastName,
-        email: users.email,
-        phone: users.phone,
         profileImage: users.profileImage,
         bio: users.bio,
         university: users.university,
@@ -379,16 +380,17 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
       .where(eq(accommodations.id, id))
       .limit(1);
 
-    if (!accommodation) {
+    const isOwnerOrAdmin = !!accommodation && canSeePrivateListingData(req, accommodation);
+    // Drafts, paused and removed listings are only visible to their owner (or an admin).
+    if (!accommodation || (!isPubliclyVisible(accommodation) && !isOwnerOrAdmin)) {
       return res.status(404).json({ message: "Accommodation not found" });
     }
 
+    // Contact details are deliberately not exposed; contact goes through in-app messaging.
     const [landlord] = await db.select({
       id: users.id,
       firstName: users.firstName,
       lastName: users.lastName,
-      email: users.email,
-      phone: users.phone,
       profileImage: users.profileImage,
       bio: users.bio,
       isVerified: users.isVerified,
@@ -398,9 +400,11 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
       .where(eq(users.id, accommodation.landlordId))
       .limit(1);
 
-    await db.update(accommodations)
-      .set({ viewCount: sql`${accommodations.viewCount} + 1` })
-      .where(eq(accommodations.id, id));
+    if (!isOwnerOrAdmin) {
+      await db.update(accommodations)
+        .set({ viewCount: sql`${accommodations.viewCount} + 1` })
+        .where(eq(accommodations.id, id));
+    }
 
     let isFavorite = false;
     if (req.userId) {
@@ -451,8 +455,28 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
         )
       ));
 
+    // The exact address is disclosed to an applicant whose application the landlord approved.
+    let addressDisclosed = isOwnerOrAdmin;
+    if (!addressDisclosed && req.userId) {
+      const [approved] = await db.select({ id: applications.id })
+        .from(applications)
+        .where(and(
+          eq(applications.accommodationId, id),
+          eq(applications.applicantId, req.userId),
+          eq(applications.status, "approved"),
+        ))
+        .limit(1);
+      addressDisclosed = !!approved;
+    }
+
+    const publicListing = redactListing(accommodation, req);
+    const listingView = addressDisclosed && !isOwnerOrAdmin
+      ? { ...publicListing, address: accommodation.address, latitude: accommodation.latitude, longitude: accommodation.longitude }
+      : publicListing;
+
     res.json(toCamelCase({
-      ...accommodation,
+      ...listingView,
+      addressDisclosed,
       landlord,
       isFavorite,
       currentRoommates,
@@ -673,7 +697,7 @@ router.get("/user/favorites", authenticateToken, async (req: AuthRequest, res) =
       })
     );
 
-    res.json(results.filter(r => r.id).map(r => toCamelCase(r)));
+    res.json(results.filter(r => r.id).map(r => toCamelCase(redactListing(r, req))));
   } catch (error) {
     console.error("Get favorites error:", error);
     res.status(500).json({ message: "Failed to get favorites" });
@@ -681,9 +705,17 @@ router.get("/user/favorites", authenticateToken, async (req: AuthRequest, res) =
 });
 
 // GET /api/accommodations/:id/roommates - Get current roommates for an accommodation
-router.get("/:id/roommates", async (req, res) => {
+router.get("/:id/roommates", optionalAuth, async (req: AuthRequest, res) => {
   try {
     const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) {
+      return res.status(400).json({ message: "Invalid accommodation id" });
+    }
+
+    const [listing] = await db.select().from(accommodations).where(eq(accommodations.id, id)).limit(1);
+    if (!listing || (!isPubliclyVisible(listing) && !canSeePrivateListingData(req, listing))) {
+      return res.status(404).json({ message: "Accommodation not found" });
+    }
 
     const currentRoommates = await db.select({
       id: roommates.id,
@@ -708,7 +740,6 @@ router.get("/:id/roommates", async (req, res) => {
         noiseLevel: users.noiseLevel,
         guestPolicy: users.guestPolicy,
         gender: users.gender,
-        dateOfBirth: users.dateOfBirth,
         isVerified: users.isVerified,
       }
     })
