@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/services/api_service.dart' as api;
+import '../../../../core/services/listings_api.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/dio_api_service.dart';
 import '../../../../core/widgets/location_autocomplete_field.dart';
@@ -143,7 +143,7 @@ class _ListAccommodationPageState extends ConsumerState<ListAccommodationPage> {
         'amenities': amenities,
       };
 
-      await api.ApiService.createAccommodation(data);
+      await ListingsApi.createAccommodation(data);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

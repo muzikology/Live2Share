@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 
 class PropertyMatchesPage extends StatefulWidget {
   const PropertyMatchesPage({super.key});
@@ -28,8 +28,8 @@ class _PropertyMatchesPageState extends State<PropertyMatchesPage> {
     });
 
     try {
-      final preferences = await ApiService.getTenantPreferences();
-      final shortlist = await ApiService.getAccommodationMatches(
+      final preferences = await ListingsApi.getTenantPreferences();
+      final shortlist = await ListingsApi.getAccommodationMatches(
         city: preferences['preferredCity']?.toString(),
         suburbs: (preferences['preferredSuburbs'] is List)
             ? (preferences['preferredSuburbs'] as List).join(',')

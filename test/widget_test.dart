@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
+import 'package:live2share/core/storage/token_store.dart';
 import 'package:live2share/core/theme/app_theme.dart';
 import 'package:live2share/features/profile/presentation/pages/profile_page.dart';
 import 'package:live2share/features/roommates/presentation/pages/roommate_profile_page.dart';
@@ -35,6 +36,11 @@ Widget _withApi(Widget page, Object Function(RequestOptions) respond) {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await TokenStore.instance.useBackend(MemoryTokenBackend());
+  });
+
   testWidgets('app loads the login screen', (WidgetTester tester) async {
     await tester.pumpWidget(const StudentShareApp());
 
@@ -42,9 +48,21 @@ void main() {
     expect(find.text('Find your perfect accommodation'), findsOneWidget);
   });
 
+  test('legacy SharedPreferences token is migrated into the token store',
+      () async {
+    SharedPreferences.setMockInitialValues({'auth_token': 'old-token'});
+    await TokenStore.instance.useBackend(MemoryTokenBackend());
+    await TokenStore.instance.load();
+
+    expect(TokenStore.instance.hasToken, isTrue);
+    expect(await TokenStore.instance.read(), 'old-token');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('auth_token'), isNull);
+  });
+
   testWidgets('tenant profile fits a small screen with large text',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'auth_token': 'test-token'});
+    await TokenStore.instance.save('test-token');
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;

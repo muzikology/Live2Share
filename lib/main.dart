@@ -19,8 +19,11 @@ import 'package:live2share/features/tenants/presentation/pages/tenant_preference
 import 'package:live2share/features/landlord/presentation/pages/landlord_dashboard_page.dart';
 import 'package:live2share/features/landlord/presentation/pages/tenant_matches_page.dart';
 import 'package:live2share/features/accommodations/presentation/pages/property_matches_page.dart';
+import 'package:live2share/core/storage/token_store.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await TokenStore.instance.load();
   runApp(const ProviderScope(child: StudentShareApp()));
 }
 
@@ -40,8 +43,26 @@ class StudentShareApp extends StatelessWidget {
   }
 }
 
+const _authPages = {'/login', '/signup', '/reset-password'};
+
+// Browsing listings is public; everything else needs a session.
+bool _isPublicPath(String path) =>
+    _authPages.contains(path) ||
+    path == '/accommodations' ||
+    path.startsWith('/accommodation/');
+
+String? _authRedirect(BuildContext context, GoRouterState state) {
+  final path = state.matchedLocation;
+  final signedIn = TokenStore.instance.hasToken;
+  if (!signedIn && !_isPublicPath(path)) return '/login';
+  if (signedIn && _authPages.contains(path)) return '/';
+  return null;
+}
+
 final _router = GoRouter(
   initialLocation: '/login',
+  refreshListenable: TokenStore.instance,
+  redirect: _authRedirect,
   routes: [
     GoRoute(
       path: '/',

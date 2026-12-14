@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/accommodation_card.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/search_filters.dart';
 
@@ -10,7 +10,7 @@ final accommodationsProvider =
     FutureProvider.family<List<Accommodation>, (SearchFilters?, bool)>(
         (ref, search) async {
   final (filters, roomsOnly) = search;
-  return ApiService.getAccommodations(
+  return ListingsApi.getAccommodations(
     city: filters?.location,
     accommodationType: filters?.accommodationType,
     minRent: filters?.minRent,

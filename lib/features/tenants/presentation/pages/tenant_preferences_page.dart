@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 
 class TenantPreferencesPage extends StatefulWidget {
   const TenantPreferencesPage({super.key});
@@ -42,7 +42,7 @@ class _TenantPreferencesPageState extends State<TenantPreferencesPage> {
 
   Future<void> _loadPreferences() async {
     try {
-      final preferences = await ApiService.getTenantPreferences();
+      final preferences = await ListingsApi.getTenantPreferences();
       if (!mounted) return;
 
       if (preferences.isEmpty) return;
@@ -109,7 +109,7 @@ class _TenantPreferencesPageState extends State<TenantPreferencesPage> {
           'moveInDate': _moveInDate!.toIso8601String().split('T').first,
       };
 
-      await ApiService.saveTenantPreferences(payload);
+      await ListingsApi.saveTenantPreferences(payload);
 
       if (!mounted) return;
 

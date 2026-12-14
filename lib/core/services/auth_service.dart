@@ -1,11 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:live2share/core/storage/token_store.dart';
 import 'dart:convert';
 
 class AuthService {
   final Dio _dio;
-  static const String _tokenKey = 'auth_token';
   static const String _userKey = 'user_data';
   
   AuthService(this._dio);
@@ -126,15 +126,12 @@ class AuthService {
 
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
     _dio.options.headers.remove('Authorization');
+    await TokenStore.instance.clear();
   }
 
-  Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_tokenKey);
-  }
+  Future<String?> getToken() => TokenStore.instance.read();
 
   Future<Map<String, dynamic>?> getCurrentUser() async {
     final prefs = await SharedPreferences.getInstance();
@@ -168,8 +165,8 @@ class AuthService {
   Future<void> _saveAuthData(String token, Map<String, dynamic> user) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, token);
       await prefs.setString(_userKey, json.encode(user));
+      await TokenStore.instance.save(token);
       
       // Set token in Dio headers for future requests
       _dio.options.headers['Authorization'] = 'Bearer $token';

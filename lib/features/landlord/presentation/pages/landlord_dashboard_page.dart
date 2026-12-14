@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 
 class LandlordDashboardPage extends StatefulWidget {
   const LandlordDashboardPage({super.key});
@@ -28,7 +28,7 @@ class _LandlordDashboardPageState extends State<LandlordDashboardPage> {
     });
 
     try {
-      final listings = await ApiService.getMyListings();
+      final listings = await ListingsApi.getMyListings();
       if (!mounted) return;
       setState(() {
         _listings = listings;

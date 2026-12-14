@@ -10,7 +10,7 @@ Status values: Not started, In progress, Implemented, Tested, Blocked. "Tested" 
 | 3 | 1b Application lifecycle + audit trail (H1) | M | 1a | Tested (backend only; Flutter UI for approve/reject/cancel not built) |
 | 4 | 1c CI repair, migrations standard (H7) | S | - | Implemented (workflow not yet run on GitHub; its steps were run locally) |
 | 5 | 1d Error middleware, `/health`, id validation (M4, M9) | S | - | Tested |
-| 6 | Flutter foundation: base URL/flavours, secure token, auth guard, single API layer | M | - | Not started |
+| 6 | Flutter foundation: `AppConfig` (dart-define base URL, https required in release; `config/*.json` per environment via `--dart-define-from-file`), secure `TokenStore` (keystore + legacy migration), GoRouter auth guard, single HTTP stack (`ApiService.shared` Dio + `ListingsApi`; `http` package removed) with 401 sign-out. Not yet exercised on a device/emulator | M | - | Tested (unit/widget only) |
 | 7 | Phase 2 search: pagination, SQL filters, listing type, indexes | M-L | 1c, DB decisions | Not started |
 | 8 | Phase 3 rooms model | L | 7 | Not started |
 | 9 | Phase 7 block/report/moderation + admin endpoints | M-L | 1b | Not started |

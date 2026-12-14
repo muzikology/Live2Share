@@ -1,19 +1,17 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:live2share/core/config/app_config.dart';
+import 'package:live2share/core/storage/token_store.dart';
 
 class ApiService {
+  /// Shared client for code that has no Riverpod context.
+  static final ApiService shared = ApiService();
+
   final Dio dio;
-  
-  // Override at build time with: flutter build <target> --dart-define=API_BASE_URL=https://api.yourdomain.com/api
-  static const String _defaultBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:5000/api',
-  );
 
   ApiService({String? baseUrl}) : dio = Dio(
     BaseOptions(
-      baseUrl: baseUrl ?? _defaultBaseUrl,
+      baseUrl: baseUrl ?? AppConfig.apiBaseUrl,
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
       headers: {
@@ -26,17 +24,27 @@ class ApiService {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           // Automatically add auth token to requests
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString('auth_token');
+          final token = await TokenStore.instance.read();
           if (token != null) {
             options.headers['Authorization'] = 'Bearer $token';
           }
           return handler.next(options);
         },
-        onResponse: (response, handler) {
+        onResponse: (response, handler) async {
+          // Requests made with validateStatus: (_) => true never reach onError.
+          if (response.statusCode == 401 &&
+              response.requestOptions.headers.containsKey('Authorization')) {
+            await TokenStore.instance.clear();
+          }
           return handler.next(response);
         },
-        onError: (error, handler) {
+        onError: (error, handler) async {
+          // A 401 on an authenticated request means the session expired or was revoked;
+          // clearing the token makes the router send the user back to login.
+          if (error.response?.statusCode == 401 &&
+              error.requestOptions.headers.containsKey('Authorization')) {
+            await TokenStore.instance.clear();
+          }
           return handler.next(error);
         },
       ),
@@ -123,5 +131,5 @@ class ApiService {
 
 // Provider for ApiService
 final apiServiceProvider = Provider<ApiService>((ref) {
-  return ApiService();
+  return ApiService.shared;
 });

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/core/services/places_service.dart';
 import 'package:live2share/core/widgets/location_autocomplete_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -231,7 +231,7 @@ class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
         if (_longitude != null) 'longitude': _longitude,
       };
 
-      final created = await ApiService.createAccommodation(accommodationData);
+      final created = await ListingsApi.createAccommodation(accommodationData);
 
       // Photos are uploaded after the listing exists; a failed photo never loses the listing.
       var failedUploads = 0;
@@ -240,7 +240,7 @@ class _AddAccommodationPageState extends ConsumerState<AddAccommodationPage> {
           setState(() => _uploadStatus = 'Uploading photo ${i + 1} of ${_images.length}...');
         }
         try {
-          await ApiService.uploadAccommodationImage(
+          await ListingsApi.uploadAccommodationImage(
             accommodationId: created.id,
             bytes: _images[i].bytes,
             filename: _images[i].name,

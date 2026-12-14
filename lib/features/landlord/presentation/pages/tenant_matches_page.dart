@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:live2share/core/models/accommodation.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 
 class TenantMatchesPage extends StatefulWidget {
   final int accommodationId;
@@ -30,7 +30,7 @@ class _TenantMatchesPageState extends State<TenantMatchesPage> {
     });
 
     try {
-      final matches = await ApiService.getTenantMatches(widget.accommodationId);
+      final matches = await ListingsApi.getTenantMatches(widget.accommodationId);
       if (!mounted) return;
       setState(() {
         _matches = matches;

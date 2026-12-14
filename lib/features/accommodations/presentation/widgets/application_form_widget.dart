@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:live2share/core/services/api_service.dart';
-import 'package:live2share/core/services/dio_api_service.dart' hide ApiService;
+import 'package:live2share/core/services/listings_api.dart';
+import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:live2share/core/services/auth_service.dart';
 
 class ApplicationFormWidget extends ConsumerStatefulWidget {
@@ -222,8 +222,7 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
       final budget = _selectedBudgetRange!;
       final message = _messageController.text.trim();
 
-      // Use ApiService (http) to create application
-      await ApiService.createApplication(
+      await ListingsApi.createApplication(
         accommodationId: widget.accommodationId,
         applicantId: applicantId,
         message: message,

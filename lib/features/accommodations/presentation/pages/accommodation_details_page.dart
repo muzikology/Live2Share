@@ -3,18 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/models/accommodation.dart';
 import 'package:live2share/core/models/student_user.dart';
-import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/listings_api.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/roommate_profiles_widget.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/application_form_widget.dart';
 import 'package:live2share/features/accommodations/presentation/widgets/rent_calculator_widget.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 final accommodationProvider = FutureProvider.family<Accommodation, int>((ref, id) async {
-  return ApiService.getAccommodation(id);
+  return ListingsApi.getAccommodation(id);
 });
 
 final roommatesProvider = FutureProvider.family<List<StudentUser>, int>((ref, accommodationId) async {
-  return ApiService.getRoommates(accommodationId);
+  return ListingsApi.getRoommates(accommodationId);
 });
 
 class AccommodationDetailsPage extends ConsumerWidget {

@@ -21,7 +21,6 @@ dependencies:
   flutter_riverpod: ^2.4.9
   
   # HTTP and API
-  http: ^1.1.2
   dio: ^5.4.0
   
   # Navigation
@@ -52,6 +51,7 @@ dependencies:
   # Utilities
   uuid: ^4.2.1
   logger: ^2.0.2+1
+  flutter_secure_storage: ^10.3.4
 
 dev_dependencies:
   flutter_test:
