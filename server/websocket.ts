@@ -1,13 +1,12 @@
-import { Server as SocketServer } from "socket.io";
+import { Server as SocketServer, type Socket } from "socket.io";
 import { Server as HTTPServer } from "http";
 import jwt from "jsonwebtoken";
 import { db } from "./db";
 import { messages } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
+import { JWT_SECRET } from "./auth";
 
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-change-in-production";
-
-interface AuthenticatedSocket extends SocketIO.Socket {
+interface AuthenticatedSocket extends Socket {
   userId?: number;
   userType?: string;
 }
@@ -112,7 +111,7 @@ export function setupWebSocket(server: HTTPServer) {
       try {
         const [updatedMessage] = await db.update(messages)
           .set({ isRead: true })
-          .where(eq(messages.id, data.messageId))
+          .where(and(eq(messages.id, data.messageId), eq(messages.receiverId, socket.userId!)))
           .returning();
 
         if (updatedMessage) {

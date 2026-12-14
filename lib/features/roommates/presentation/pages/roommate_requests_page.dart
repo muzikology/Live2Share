@@ -84,7 +84,7 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
 
     try {
       final apiService = ref.read(apiServiceProvider);
-      final response = await apiService.get('/api/roommates/requests/sent');
+      final response = await apiService.get('/roommates/requests/sent');
 
       if (!mounted) return;
 
@@ -112,7 +112,7 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
 
     try {
       final apiService = ref.read(apiServiceProvider);
-      final response = await apiService.get('/api/roommates/requests/received');
+      final response = await apiService.get('/roommates/requests/received');
 
       if (!mounted) return;
 
@@ -136,7 +136,7 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
     try {
       final apiService = ref.read(apiServiceProvider);
       await apiService.put(
-        '/api/roommates/requests/$requestId/$action',
+        '/roommates/requests/$requestId/$action',
       );
 
       if (!mounted) return;
@@ -168,7 +168,7 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
   Future<void> _cancelRequest(int requestId) async {
     try {
       final apiService = ref.read(apiServiceProvider);
-      await apiService.delete('/api/roommates/requests/$requestId');
+      await apiService.delete('/roommates/requests/$requestId');
 
       if (!mounted) return;
 
@@ -338,7 +338,6 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
                       MaterialPageRoute(
                         builder: (context) => RoommateProfilePage(
                           userId: request.sender.id,
-                          compatibilityScore: 0, // Load in profile page
                         ),
                       ),
                     );
@@ -350,7 +349,7 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
                         : null,
                     child: request.sender.profileImage == null
                         ? Text(
-                            request.sender.firstName[0].toUpperCase(),
+                            (request.sender.firstName.isNotEmpty ? request.sender.firstName[0] : '?').toUpperCase(),
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                           )
                         : null,
@@ -454,7 +453,7 @@ class _RoommateRequestsPageState extends ConsumerState<RoommateRequestsPage>
                       : null,
                   child: request.receiver.profileImage == null
                       ? Text(
-                          request.receiver.firstName[0].toUpperCase(),
+                          (request.receiver.firstName.isNotEmpty ? request.receiver.firstName[0] : '?').toUpperCase(),
                           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                         )
                       : null,

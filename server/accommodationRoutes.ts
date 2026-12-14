@@ -1,11 +1,73 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
-import { accommodations, favorites, users } from "@shared/schema";
-import { eq, and, gte, lte, sql, or } from "drizzle-orm";
-import { authenticateToken, requireLandlord, optionalAuth, type AuthRequest } from "./auth";
+import { accommodations, favorites, users, roommates, tenantProfiles } from "@shared/schema";
+import { eq, and, gte, lte, sql, or, isNull, inArray } from "drizzle-orm";
+import { authenticateToken, requireLandlord, requireTenant, optionalAuth, type AuthRequest } from "./auth";
 
 const router = Router();
+
+// Helper function to convert snake_case to camelCase
+function toCamelCase(obj: any): any {
+  if (Array.isArray(obj)) {
+    return obj.map(toCamelCase);
+  } else if (obj !== null && obj !== undefined && obj.constructor === Object) {
+    return Object.keys(obj).reduce((result, key) => {
+      const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+      result[camelKey] = toCamelCase(obj[key]);
+      return result;
+    }, {} as any);
+  }
+  return obj;
+}
+
+function parseNumeric(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function calculatePropertyMatchScore(property: any, profile: any): number {
+  let score = 0;
+
+  const rent = parseFloat(property.monthlyRent ?? "0");
+  const budget = parseFloat(profile.monthlyBudget ?? "0");
+  if (budget > 0) {
+    if (rent <= budget) {
+      score += 30;
+    } else {
+      const gap = rent - budget;
+      const ratio = Math.max(0, 1 - gap / Math.max(1, budget));
+      score += Math.round(30 * ratio);
+    }
+  }
+
+  if (profile.preferredCity) {
+    if (property.city === profile.preferredCity || property.area === profile.preferredCity) {
+      score += 25;
+    } else if (Array.isArray(profile.preferredSuburbs) && profile.preferredSuburbs.length > 0) {
+      const suburbMatch = profile.preferredSuburbs.some((suburb: string) =>
+        suburb.toLowerCase() === String(property.area || "").toLowerCase() ||
+        suburb.toLowerCase() === String(property.city || "").toLowerCase()
+      );
+      if (suburbMatch) score += 20;
+    }
+  }
+
+  const minBedrooms = profile.minBedrooms ?? 1;
+  if (property.availableRooms >= minBedrooms) score += 15;
+
+  const requiredFeatures = 0;
+  if (profile.needsParking && property.hasParking) score += 10;
+  if (profile.fibreRequired && property.hasWifi) score += 10;
+  if (profile.furnishedRequired && property.furnished) score += 7;
+  if (profile.pets && property.petsAllowed) score += 8;
+
+  if (property.hasSecurity) score += 5;
+  if (property.images?.length > 0) score += 5;
+
+  return Math.min(100, Math.max(0, score));
+}
 
 // Helper function to calculate distance between two coordinates (Haversine formula)
 function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -21,16 +83,17 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
 }
 
 // GET /api/accommodations/search - Advanced search with filters
-router.get("/search", optionalAuth, async (req: AuthRequest, res) => {
+// GET /api/accommodations          - same filters, returns the bare results array
+router.get(["/search", "/"], optionalAuth, async (req: AuthRequest, res) => {
   try {
     const {
-      city,
       province,
-      area,
+      area: areaParam,
       accommodationType,
       minRent,
       maxRent,
-      minRooms,
+      minRooms: minRoomsParam,
+      availableRooms,
       maxRooms,
       furnished,
       petsAllowed,
@@ -38,19 +101,43 @@ router.get("/search", optionalAuth, async (req: AuthRequest, res) => {
       parking,
       latitude,
       longitude,
-      radius, // in km
+      radius,
       university,
       genderPreference,
-      sortBy = "relevance", // relevance, price_asc, price_desc, distance, newest
+      sortBy = "relevance",
     } = req.query;
+    const minRooms = minRoomsParam ?? availableRooms;
 
-    // Build query conditions
-    const conditions: any[] = [eq(accommodations.isActive, true)];
+    // Google Places style input, e.g. "Melville, Johannesburg, South Africa" -> area + city
+    let city = req.query.city as string | undefined;
+    let area = areaParam as string | undefined;
+    if (city && city.includes(",")) {
+      const parts = city.split(",").map((s) => s.trim());
+      if (parts.length >= 2) {
+        area = parts[0];
+        city = parts[1];
+      }
+    }
 
-    if (city) conditions.push(eq(accommodations.city, city as string));
+    const conditions: any[] = [
+      eq(accommodations.isActive, true),
+      eq(accommodations.status, "ACTIVE"),
+      eq(accommodations.listingStatus, "PUBLISHED"),
+    ];
+
+    if (city) conditions.push(eq(accommodations.city, city));
     if (province) conditions.push(eq(accommodations.province, province as string));
-    if (area) conditions.push(eq(accommodations.area, area as string));
+    if (area) conditions.push(eq(accommodations.area, area));
     if (accommodationType) conditions.push(eq(accommodations.accommodationType, accommodationType as string));
+    if (req.query.roomsOnly === "true") {
+      conditions.push(and(
+        gte(accommodations.availableRooms, 1),
+        or(
+          eq(accommodations.isShared, true),
+          inArray(accommodations.accommodationType, ["backyard_room", "commune", "student_res"]),
+        ),
+      ));
+    }
     if (minRent) conditions.push(gte(accommodations.monthlyRent, minRent as string));
     if (maxRent) conditions.push(lte(accommodations.monthlyRent, maxRent as string));
     if (minRooms) conditions.push(gte(accommodations.availableRooms, parseInt(minRooms as string)));
@@ -63,23 +150,9 @@ router.get("/search", optionalAuth, async (req: AuthRequest, res) => {
       eq(accommodations.genderPreference, "any")
     ));
 
-    // Execute query
-    let results = await db.query.accommodations.findMany({
-      where: conditions.length > 0 ? and(...conditions) : undefined,
-      with: {
-        landlord: {
-          columns: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            profileImage: true,
-            isVerified: true,
-          }
-        }
-      }
-    });
+    let results = await db.select().from(accommodations)
+      .where(conditions.length > 0 ? and(...conditions) : eq(accommodations.isActive, true));
 
-    // Filter by geolocation if provided
     if (latitude && longitude && radius) {
       const userLat = parseFloat(latitude as string);
       const userLon = parseFloat(longitude as string);
@@ -97,14 +170,12 @@ router.get("/search", optionalAuth, async (req: AuthRequest, res) => {
       });
     }
 
-    // Filter by university proximity if provided
     if (university) {
       results = results.filter(acc => 
         acc.nearbyUniversities?.includes(university as string)
       );
     }
 
-    // Calculate distances for sorting
     const enrichedResults = results.map(acc => {
       let distance = null;
       if (latitude && longitude && acc.latitude && acc.longitude) {
@@ -118,11 +189,10 @@ router.get("/search", optionalAuth, async (req: AuthRequest, res) => {
 
       return {
         ...acc,
-        distance: distance ? Math.round(distance * 10) / 10 : null, // Round to 1 decimal
+        distance: distance ? Math.round(distance * 10) / 10 : null,
       };
     });
 
-    // Sort results
     let sortedResults = enrichedResults;
     switch (sortBy) {
       case "price_asc":
@@ -141,48 +211,161 @@ router.get("/search", optionalAuth, async (req: AuthRequest, res) => {
       case "newest":
         sortedResults.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         break;
-      default: // relevance
-        // Sort by combination of factors
+      default:
         sortedResults.sort((a, b) => {
           let scoreA = 0;
           let scoreB = 0;
-          
-          // Favor properties with images
           scoreA += (a.images?.length || 0) * 10;
           scoreB += (b.images?.length || 0) * 10;
-          
-          // Favor verified landlords
-          if (a.landlord?.isVerified) scoreA += 50;
-          if (b.landlord?.isVerified) scoreB += 50;
-          
-          // Favor closer properties
           if (a.distance !== null) scoreA += (100 - a.distance);
           if (b.distance !== null) scoreB += (100 - b.distance);
-          
           return scoreB - scoreA;
         });
     }
 
-    // Add favorite status if user is authenticated
     if (req.userId) {
       const userFavorites = await db.query.favorites.findMany({
         where: eq(favorites.userId, req.userId),
       });
       const favoriteIds = new Set(userFavorites.map(f => f.accommodationId));
-      
       sortedResults = sortedResults.map(acc => ({
         ...acc,
         isFavorite: favoriteIds.has(acc.id),
       }));
     }
 
+    const mapped = sortedResults.map(r => toCamelCase(r));
+    if (req.path === "/") {
+      return res.json(mapped);
+    }
     res.json({
       total: sortedResults.length,
-      results: sortedResults,
+      results: mapped,
     });
   } catch (error) {
     console.error("Search accommodations error:", error);
     res.status(500).json({ message: "Failed to search accommodations" });
+  }
+});
+
+router.get("/my-listings", authenticateToken, requireLandlord, async (req: AuthRequest, res) => {
+  try {
+    const listings = await db.select().from(accommodations)
+      .where(and(
+        eq(accommodations.landlordId, req.userId!),
+        eq(accommodations.isActive, true)
+      ));
+
+    res.json(listings.map(item => toCamelCase(item)));
+  } catch (error) {
+    console.error("Get landlord listings error:", error);
+    res.status(500).json({ message: "Failed to fetch your listings" });
+  }
+});
+
+router.get("/matches", authenticateToken, requireTenant, async (req: AuthRequest, res) => {
+  try {
+    const [tenantProfile] = await db.select().from(tenantProfiles)
+      .where(eq(tenantProfiles.userId, req.userId!))
+      .limit(1);
+
+    const tenantData = {
+      preferredCity: (req.query.city as string) || tenantProfile?.preferredCity || "Johannesburg",
+      preferredSuburbs: (req.query.suburbs as string)?.split(",").map(item => item.trim()).filter(Boolean) || tenantProfile?.preferredSuburbs || [],
+      monthlyBudget: parseNumeric(req.query.maxBudget ?? req.query.budget ?? tenantProfile?.monthlyBudget) ?? 15000,
+      minBedrooms: parseInt((req.query.bedrooms as string) || String(tenantProfile?.minBedrooms ?? 1), 10),
+      needsParking: (req.query.needsParking as string) === "true" || tenantProfile?.needsParking === true,
+      fibreRequired: (req.query.fibreRequired as string) === "true" || tenantProfile?.fibreRequired === true,
+      furnishedRequired: (req.query.furnishedRequired as string) === "true" || tenantProfile?.furnishedRequired === true,
+      pets: (req.query.pets as string) === "true" || tenantProfile?.pets === true,
+    };
+
+    let matches = await db.select().from(accommodations)
+      .where(and(
+        eq(accommodations.isActive, true),
+        eq(accommodations.status, "ACTIVE")
+      ));
+
+    if (tenantData.preferredCity) {
+      matches = matches.filter(item => item.city === tenantData.preferredCity || item.area === tenantData.preferredCity);
+    }
+
+    const scoredMatches = matches
+      .map(property => ({
+        ...property,
+        matchScore: calculatePropertyMatchScore(property, tenantData),
+      }))
+      .filter(property => property.matchScore >= 40)
+      .sort((a, b) => b.matchScore - a.matchScore)
+      .slice(0, 20)
+      .map(item => toCamelCase(item));
+
+    res.json({
+      total: scoredMatches.length,
+      matches: scoredMatches,
+    });
+  } catch (error) {
+    console.error("Get accommodation matches error:", error);
+    res.status(500).json({ message: "Failed to calculate matches" });
+  }
+});
+
+// GET /api/accommodations/:id/tenant-matches - Landlord view of tenants matching one of their listings
+router.get("/:id/tenant-matches", authenticateToken, requireLandlord, async (req: AuthRequest, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    if (!Number.isFinite(id)) {
+      return res.status(400).json({ message: "Invalid accommodation id" });
+    }
+
+    const [property] = await db.select().from(accommodations)
+      .where(eq(accommodations.id, id))
+      .limit(1);
+
+    if (!property) {
+      return res.status(404).json({ message: "Accommodation not found" });
+    }
+
+    if (property.landlordId !== req.userId && req.userType !== "admin") {
+      return res.status(403).json({ message: "You do not have access to this listing's tenant matches" });
+    }
+
+    const profiles = await db.select({
+      profile: tenantProfiles,
+      tenant: {
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        email: users.email,
+        phone: users.phone,
+        profileImage: users.profileImage,
+        bio: users.bio,
+        university: users.university,
+        studyField: users.studyField,
+        isVerified: users.isVerified,
+      },
+    })
+      .from(tenantProfiles)
+      .innerJoin(users, eq(tenantProfiles.userId, users.id));
+
+    const scoredTenants = profiles
+      .map(({ profile, tenant }) => ({
+        tenant,
+        matchScore: calculatePropertyMatchScore(property, profile),
+      }))
+      .filter(entry => entry.matchScore >= 40)
+      .sort((a, b) => b.matchScore - a.matchScore)
+      .slice(0, 20)
+      .map(entry => toCamelCase(entry));
+
+    res.json({
+      accommodationId: id,
+      total: scoredTenants.length,
+      matches: scoredTenants,
+    });
+  } catch (error) {
+    console.error("Get tenant matches error:", error);
+    res.status(500).json({ message: "Failed to calculate tenant matches" });
   }
 });
 
@@ -191,104 +374,171 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   try {
     const id = parseInt(req.params.id);
     
-    const accommodation = await db.query.accommodations.findFirst({
-      where: eq(accommodations.id, id),
-      with: {
-        landlord: {
-          columns: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            profileImage: true,
-            bio: true,
-            isVerified: true,
-            createdAt: true,
-          }
-        }
-      }
-    });
+    const [accommodation] = await db.select()
+      .from(accommodations)
+      .where(eq(accommodations.id, id))
+      .limit(1);
 
     if (!accommodation) {
       return res.status(404).json({ message: "Accommodation not found" });
     }
 
-    // Increment view count
+    const [landlord] = await db.select({
+      id: users.id,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      email: users.email,
+      phone: users.phone,
+      profileImage: users.profileImage,
+      bio: users.bio,
+      isVerified: users.isVerified,
+      createdAt: users.createdAt,
+    })
+      .from(users)
+      .where(eq(users.id, accommodation.landlordId))
+      .limit(1);
+
     await db.update(accommodations)
       .set({ viewCount: sql`${accommodations.viewCount} + 1` })
       .where(eq(accommodations.id, id));
 
-    // Check if favorited by current user
     let isFavorite = false;
     if (req.userId) {
-      const favorite = await db.query.favorites.findFirst({
-        where: and(
+      const [favorite] = await db.select()
+        .from(favorites)
+        .where(and(
           eq(favorites.userId, req.userId),
           eq(favorites.accommodationId, id)
-        ),
-      });
+        ))
+        .limit(1);
       isFavorite = !!favorite;
     }
 
-    res.json({
+    const currentRoommates = await db.select({
+      id: roommates.id,
+      userId: roommates.userId,
+      moveInDate: roommates.moveInDate,
+      monthlyShare: roommates.monthlyShare,
+      isCurrentResident: roommates.isCurrentResident,
+      user: {
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        profileImage: users.profileImage,
+        bio: users.bio,
+        university: users.university,
+        studyField: users.studyField,
+        yearOfStudy: users.yearOfStudy,
+        lifestyle: users.lifestyle,
+        preferences: users.preferences,
+        hobbies: users.hobbies,
+        sleepSchedule: users.sleepSchedule,
+        cleanlinessLevel: users.cleanlinessLevel,
+        noiseLevel: users.noiseLevel,
+        guestPolicy: users.guestPolicy,
+        gender: users.gender,
+        isVerified: users.isVerified,
+      }
+    })
+      .from(roommates)
+      .innerJoin(users, eq(roommates.userId, users.id))
+      .where(and(
+        eq(roommates.accommodationId, id),
+        eq(roommates.isCurrentResident, true),
+        or(
+          isNull(roommates.moveOutDate),
+          gte(roommates.moveOutDate, new Date())
+        )
+      ));
+
+    res.json(toCamelCase({
       ...accommodation,
+      landlord,
       isFavorite,
-    });
+      currentRoommates,
+    }));
   } catch (error) {
     console.error("Get accommodation error:", error);
     res.status(500).json({ message: "Failed to get accommodation" });
   }
 });
 
+// Fields a landlord may supply when creating or editing a listing.
+// Ownership and moderation fields (landlordId, status, listingStatus, isActive, counters) are never client-writable.
+const optionalDecimal = z
+  .union([z.number(), z.string()])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : String(value)));
+
+const accommodationFieldsSchema = z.object({
+  title: z.string().min(3).max(200),
+  description: z.string().min(10).max(2000),
+  address: z.string().min(3),
+  area: z.string().min(2),
+  city: z.string().min(2),
+  province: z.string().min(2),
+  postalCode: z.string().min(2),
+  latitude: z.number().optional().transform((value) => value === undefined ? undefined : String(value)),
+  longitude: z.number().optional().transform((value) => value === undefined ? undefined : String(value)),
+  monthlyRent: z.union([z.number(), z.string()]).transform((value) => String(value)),
+  deposit: optionalDecimal,
+  utilitiesIncluded: z.boolean().optional(),
+  utilitiesCost: optionalDecimal,
+  availableFrom: z.string().optional(),
+  leaseDuration: z.number().int().positive().optional(),
+  accommodationType: z.string().min(2),
+  totalRooms: z.number().int().positive(),
+  availableRooms: z.number().int().positive(),
+  bathrooms: z.number().int().positive(),
+  furnished: z.boolean().optional(),
+  hasWifi: z.boolean().optional(),
+  hasParking: z.boolean().optional(),
+  petsAllowed: z.boolean().optional(),
+  hasLaundry: z.boolean().optional(),
+  hasKitchen: z.boolean().optional(),
+  hasSecurity: z.boolean().optional(),
+  images: z.array(z.string().url()).optional(),
+  amenities: z.array(z.string()).optional(),
+  nearbyUniversities: z.array(z.string()).optional(),
+  transportLinks: z.array(z.string()).optional(),
+  houseRules: z.array(z.string()).optional(),
+  minimumStayMonths: z.number().int().optional(),
+  genderPreference: z.string().optional(),
+  isShared: z.boolean().optional(),
+  rentSplitEnabled: z.boolean().optional(),
+  rentPerPerson: optionalDecimal,
+});
+
+function parseAvailableFrom(value: string | undefined): Date | undefined {
+  if (!value) return undefined;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 // POST /api/accommodations - Create new accommodation (landlords only)
 router.post("/", authenticateToken, requireLandlord, async (req: AuthRequest, res) => {
   try {
-    const accommodationData = z.object({
-      title: z.string().min(10).max(200),
-      description: z.string().min(50),
-      address: z.string(),
-      area: z.string(),
-      city: z.string(),
-      province: z.string(),
-      postalCode: z.string(),
-      latitude: z.number().optional(),
-      longitude: z.number().optional(),
-      monthlyRent: z.number().positive(),
-      deposit: z.number().optional(),
-      utilitiesIncluded: z.boolean().optional(),
-      utilitiesCost: z.number().optional(),
-      accommodationType: z.string(),
-      totalRooms: z.number().int().positive(),
-      availableRooms: z.number().int().positive(),
-      bathrooms: z.number().int().positive(),
-      furnished: z.boolean().optional(),
-      hasWifi: z.boolean().optional(),
-      hasParking: z.boolean().optional(),
-      petsAllowed: z.boolean().optional(),
-      hasLaundry: z.boolean().optional(),
-      hasKitchen: z.boolean().optional(),
-      hasSecurity: z.boolean().optional(),
-      images: z.array(z.string().url()).optional(),
-      amenities: z.array(z.string()).optional(),
-      nearbyUniversities: z.array(z.string()).optional(),
-      transportLinks: z.array(z.string()).optional(),
-      houseRules: z.array(z.string()).optional(),
-      minimumStayMonths: z.number().int().optional(),
-      genderPreference: z.string().optional(),
-      isShared: z.boolean().optional(),
-      rentSplitEnabled: z.boolean().optional(),
-      rentPerPerson: z.number().optional(),
+    const accommodationData = accommodationFieldsSchema.extend({
+      sourceType: z.enum(["LANDLORD", "AGENT", "PARTNER"]).optional(),
+      sourceOwnerId: z.number().optional(),
+      sourceExternalId: z.string().optional(),
     }).parse(req.body);
 
-    const [newAccommodation] = await db.insert(accommodations).values({
+    const insertionData = {
       ...accommodationData,
       landlordId: req.userId!,
+      listingStatus: "PUBLISHED",
+      status: "ACTIVE",
+      sourceType: accommodationData.sourceType || "LANDLORD",
+      sourceOwnerId: accommodationData.sourceOwnerId || req.userId!,
+      availableFrom: parseAvailableFrom(accommodationData.availableFrom),
       createdAt: new Date(),
       updatedAt: new Date(),
-    }).returning();
+    };
 
-    res.status(201).json(newAccommodation);
+    const [newAccommodation] = await db.insert(accommodations).values(insertionData).returning();
+
+    res.status(201).json(toCamelCase(newAccommodation));
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ 
@@ -306,7 +556,6 @@ router.put("/:id", authenticateToken, requireLandlord, async (req: AuthRequest, 
   try {
     const id = parseInt(req.params.id);
     
-    // Verify ownership
     const accommodation = await db.query.accommodations.findFirst({
       where: eq(accommodations.id, id),
     });
@@ -319,13 +568,23 @@ router.put("/:id", authenticateToken, requireLandlord, async (req: AuthRequest, 
       return res.status(403).json({ message: "Not authorized to update this accommodation" });
     }
 
+    // Only whitelisted, validated fields are applied; anything else in the body is ignored.
+    const { availableFrom, ...changes } = accommodationFieldsSchema.partial().parse(req.body);
+
     const [updated] = await db.update(accommodations)
-      .set({ ...req.body, updatedAt: new Date() })
+      .set({
+        ...changes,
+        ...(availableFrom !== undefined && { availableFrom: parseAvailableFrom(availableFrom) }),
+        updatedAt: new Date(),
+      })
       .where(eq(accommodations.id, id))
       .returning();
 
-    res.json(updated);
+    res.json(toCamelCase(updated));
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: "Validation error", errors: error.errors });
+    }
     console.error("Update accommodation error:", error);
     res.status(500).json({ message: "Failed to update accommodation" });
   }
@@ -336,7 +595,6 @@ router.delete("/:id", authenticateToken, requireLandlord, async (req: AuthReques
   try {
     const id = parseInt(req.params.id);
     
-    // Verify ownership
     const accommodation = await db.query.accommodations.findFirst({
       where: eq(accommodations.id, id),
     });
@@ -349,7 +607,6 @@ router.delete("/:id", authenticateToken, requireLandlord, async (req: AuthReques
       return res.status(403).json({ message: "Not authorized to delete this accommodation" });
     }
 
-    // Soft delete
     await db.update(accommodations)
       .set({ isActive: false, updatedAt: new Date() })
       .where(eq(accommodations.id, id));
@@ -366,7 +623,6 @@ router.post("/:id/favorite", authenticateToken, async (req: AuthRequest, res) =>
   try {
     const accommodationId = parseInt(req.params.id);
     
-    // Check if already favorited
     const existing = await db.query.favorites.findFirst({
       where: and(
         eq(favorites.userId, req.userId!),
@@ -375,7 +631,6 @@ router.post("/:id/favorite", authenticateToken, async (req: AuthRequest, res) =>
     });
 
     if (existing) {
-      // Remove favorite
       await db.delete(favorites).where(
         and(
           eq(favorites.userId, req.userId!),
@@ -384,7 +639,6 @@ router.post("/:id/favorite", authenticateToken, async (req: AuthRequest, res) =>
       );
       res.json({ isFavorite: false, message: "Removed from favorites" });
     } else {
-      // Add favorite
       await db.insert(favorites).values({
         userId: req.userId!,
         accommodationId,
@@ -401,34 +655,78 @@ router.post("/:id/favorite", authenticateToken, async (req: AuthRequest, res) =>
 // GET /api/accommodations/user/favorites - Get user's favorites
 router.get("/user/favorites", authenticateToken, async (req: AuthRequest, res) => {
   try {
-    const userFavorites = await db.query.favorites.findMany({
-      where: eq(favorites.userId, req.userId!),
-      with: {
-        accommodation: {
-          with: {
-            landlord: {
-              columns: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                profileImage: true,
-                isVerified: true,
-              }
-            }
-          }
-        }
-      }
-    });
+    const userFavorites = await db.select()
+      .from(favorites)
+      .where(eq(favorites.userId, req.userId!));
 
-    const results = userFavorites.map(f => ({
-      ...f.accommodation,
-      isFavorite: true,
-    }));
+    const results = await Promise.all(
+      userFavorites.map(async (fav) => {
+        const [accommodation] = await db.select()
+          .from(accommodations)
+          .where(eq(accommodations.id, fav.accommodationId))
+          .limit(1);
 
-    res.json(results);
+        return {
+          ...accommodation,
+          isFavorite: true,
+        };
+      })
+    );
+
+    res.json(results.filter(r => r.id).map(r => toCamelCase(r)));
   } catch (error) {
     console.error("Get favorites error:", error);
     res.status(500).json({ message: "Failed to get favorites" });
+  }
+});
+
+// GET /api/accommodations/:id/roommates - Get current roommates for an accommodation
+router.get("/:id/roommates", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+
+    const currentRoommates = await db.select({
+      id: roommates.id,
+      userId: roommates.userId,
+      moveInDate: roommates.moveInDate,
+      monthlyShare: roommates.monthlyShare,
+      isCurrentResident: roommates.isCurrentResident,
+      user: {
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        profileImage: users.profileImage,
+        bio: users.bio,
+        university: users.university,
+        studyField: users.studyField,
+        yearOfStudy: users.yearOfStudy,
+        lifestyle: users.lifestyle,
+        preferences: users.preferences,
+        hobbies: users.hobbies,
+        sleepSchedule: users.sleepSchedule,
+        cleanlinessLevel: users.cleanlinessLevel,
+        noiseLevel: users.noiseLevel,
+        guestPolicy: users.guestPolicy,
+        gender: users.gender,
+        dateOfBirth: users.dateOfBirth,
+        isVerified: users.isVerified,
+      }
+    })
+      .from(roommates)
+      .innerJoin(users, eq(roommates.userId, users.id))
+      .where(and(
+        eq(roommates.accommodationId, id),
+        eq(roommates.isCurrentResident, true),
+        or(
+          isNull(roommates.moveOutDate),
+          gte(roommates.moveOutDate, new Date())
+        )
+      ));
+
+    res.json(toCamelCase(currentRoommates));
+  } catch (error) {
+    console.error("Get roommates error:", error);
+    res.status(500).json({ message: "Failed to get roommates" });
   }
 });
 

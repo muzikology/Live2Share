@@ -59,13 +59,13 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['id'],
-      username: json['username'],
-      email: json['email'],
-      firstName: json['firstName'],
-      lastName: json['lastName'],
+      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      username: json['username'] ?? '',
+      email: json['email'] ?? '',
+      firstName: json['firstName'] ?? '',
+      lastName: json['lastName'] ?? '',
       phone: json['phone'],
-      userType: json['userType'],
+      userType: json['userType'] ?? 'tenant',
       university: json['university'],
       studyField: json['studyField'],
       yearOfStudy: json['yearOfStudy'],
@@ -74,10 +74,17 @@ class User {
       dateOfBirth: json['dateOfBirth'],
       gender: json['gender'],
       nationality: json['nationality'],
-      lifestyle: json['lifestyle'] != null ? List<String>.from(json['lifestyle']) : null,
-      preferences: json['preferences'] != null ? List<String>.from(json['preferences']) : null,
-      hobbies: json['hobbies'] != null ? List<String>.from(json['hobbies']) : null,
-      dietaryRestrictions: json['dietaryRestrictions'] != null ? List<String>.from(json['dietaryRestrictions']) : null,
+      lifestyle: json['lifestyle'] != null
+          ? List<String>.from(json['lifestyle'])
+          : null,
+      preferences: json['preferences'] != null
+          ? List<String>.from(json['preferences'])
+          : null,
+      hobbies:
+          json['hobbies'] != null ? List<String>.from(json['hobbies']) : null,
+      dietaryRestrictions: json['dietaryRestrictions'] != null
+          ? List<String>.from(json['dietaryRestrictions'])
+          : null,
       sleepSchedule: json['sleepSchedule'],
       cleanlinessLevel: json['cleanlinessLevel'],
       noiseLevel: json['noiseLevel'],
@@ -85,7 +92,8 @@ class User {
       isVerified: json['isVerified'] ?? false,
       isEmailVerified: json['isEmailVerified'] ?? false,
       isPhoneVerified: json['isPhoneVerified'] ?? false,
-      createdAt: DateTime.parse(json['createdAt']),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
 
@@ -131,6 +139,7 @@ class Accommodation {
   final double? rentPerPerson;
   final int landlordId;
   final User? landlord;
+  final List<Roommate>? currentRoommates;
   final bool isActive;
   final int viewCount;
   final DateTime createdAt;
@@ -177,6 +186,7 @@ class Accommodation {
     this.rentPerPerson,
     required this.landlordId,
     this.landlord,
+    this.currentRoommates,
     required this.isActive,
     required this.viewCount,
     required this.createdAt,
@@ -187,7 +197,7 @@ class Accommodation {
 
   factory Accommodation.fromJson(Map<String, dynamic> json) {
     return Accommodation(
-      id: json['id'],
+      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
       title: json['title'],
       description: json['description'],
       address: json['address'],
@@ -195,13 +205,25 @@ class Accommodation {
       city: json['city'],
       province: json['province'],
       postalCode: json['postalCode'] ?? json['postal_code'] ?? '',
-      latitude: json['latitude'] != null ? double.tryParse(json['latitude'].toString()) : null,
-      longitude: json['longitude'] != null ? double.tryParse(json['longitude'].toString()) : null,
-      monthlyRent: double.parse(json['monthlyRent']?.toString() ?? json['monthly_rent']?.toString() ?? '0'),
-      deposit: json['deposit'] != null ? double.parse(json['deposit'].toString()) : null,
-      utilitiesIncluded: json['utilitiesIncluded'] ?? json['utilities_included'] ?? false,
-      utilitiesCost: json['utilitiesCost'] != null ? double.parse(json['utilitiesCost'].toString()) : null,
-      accommodationType: json['accommodationType'] ?? json['accommodation_type'] ?? '',
+      latitude: json['latitude'] != null
+          ? double.tryParse(json['latitude'].toString())
+          : null,
+      longitude: json['longitude'] != null
+          ? double.tryParse(json['longitude'].toString())
+          : null,
+      monthlyRent: double.parse(json['monthlyRent']?.toString() ??
+          json['monthly_rent']?.toString() ??
+          '0'),
+      deposit: json['deposit'] != null
+          ? double.parse(json['deposit'].toString())
+          : null,
+      utilitiesIncluded:
+          json['utilitiesIncluded'] ?? json['utilities_included'] ?? false,
+      utilitiesCost: json['utilitiesCost'] != null
+          ? double.parse(json['utilitiesCost'].toString())
+          : null,
+      accommodationType:
+          json['accommodationType'] ?? json['accommodation_type'] ?? '',
       totalRooms: json['totalRooms'] ?? json['total_rooms'] ?? 0,
       availableRooms: json['availableRooms'] ?? json['available_rooms'] ?? 0,
       bathrooms: json['bathrooms'] ?? 0,
@@ -213,29 +235,92 @@ class Accommodation {
       hasKitchen: json['hasKitchen'] ?? json['has_kitchen'] ?? false,
       hasSecurity: json['hasSecurity'] ?? json['has_security'] ?? false,
       images: json['images'] != null ? List<String>.from(json['images']) : null,
-      amenities: json['amenities'] != null ? List<String>.from(json['amenities']) : null,
-      nearbyUniversities: json['nearbyUniversities'] != null ? List<String>.from(json['nearbyUniversities']) : null,
+      amenities: json['amenities'] != null
+          ? List<String>.from(json['amenities'])
+          : null,
+      nearbyUniversities: json['nearbyUniversities'] != null
+          ? List<String>.from(json['nearbyUniversities'])
+          : null,
       distanceToUniversities: json['distanceToUniversities'],
-      transportLinks: json['transportLinks'] != null ? List<String>.from(json['transportLinks']) : null,
-      houseRules: json['houseRules'] != null ? List<String>.from(json['houseRules']) : null,
-      minimumStayMonths: json['minimumStayMonths'] ?? json['minimum_stay_months'] ?? 6,
+      transportLinks: json['transportLinks'] != null
+          ? List<String>.from(json['transportLinks'])
+          : null,
+      houseRules: json['houseRules'] != null
+          ? List<String>.from(json['houseRules'])
+          : null,
+      minimumStayMonths:
+          json['minimumStayMonths'] ?? json['minimum_stay_months'] ?? 6,
       genderPreference: json['genderPreference'] ?? json['gender_preference'],
       isShared: json['isShared'] ?? json['is_shared'] ?? false,
-      rentSplitEnabled: json['rentSplitEnabled'] ?? json['rent_split_enabled'] ?? false,
-      rentPerPerson: json['rentPerPerson'] != null ? double.parse(json['rentPerPerson'].toString()) : null,
-      landlordId: json['landlordId'] ?? json['landlord_id'] ?? 0,
-      landlord: json['landlord'] != null ? User.fromJson(json['landlord']) : null,
+      rentSplitEnabled:
+          json['rentSplitEnabled'] ?? json['rent_split_enabled'] ?? false,
+      rentPerPerson: json['rentPerPerson'] != null
+          ? double.parse(json['rentPerPerson'].toString())
+          : null,
+      landlordId: (json['landlordId'] ?? json['landlord_id']) is int
+          ? (json['landlordId'] ?? json['landlord_id'])
+          : int.parse((json['landlordId'] ?? json['landlord_id']).toString()),
+      landlord:
+          json['landlord'] != null ? User.fromJson(json['landlord']) : null,
+      currentRoommates: json['currentRoommates'] != null
+          ? (json['currentRoommates'] as List)
+              .map((r) => Roommate.fromJson(r))
+              .toList()
+          : null,
       isActive: json['isActive'] ?? json['is_active'] ?? true,
       viewCount: json['viewCount'] ?? json['view_count'] ?? 0,
       createdAt: DateTime.parse(json['createdAt'] ?? json['created_at']),
       updatedAt: DateTime.parse(json['updatedAt'] ?? json['updated_at']),
-      distance: json['distance'] != null ? double.tryParse(json['distance'].toString()) : null,
+      distance: json['distance'] != null
+          ? double.tryParse(json['distance'].toString())
+          : null,
       isFavorite: json['isFavorite'],
     );
   }
 
   String get priceDisplay => 'R${monthlyRent.toStringAsFixed(0)}/month';
   String get locationDisplay => '$area, $city';
+}
+
+class Roommate {
+  final int id;
+  final int userId;
+  final int accommodationId;
+  final DateTime moveInDate;
+  final DateTime? moveOutDate;
+  final double monthlyShare;
+  final bool isCurrentResident;
+  final User user;
+
+  Roommate({
+    required this.id,
+    required this.userId,
+    required this.accommodationId,
+    required this.moveInDate,
+    this.moveOutDate,
+    required this.monthlyShare,
+    required this.isCurrentResident,
+    required this.user,
+  });
+
+  factory Roommate.fromJson(Map<String, dynamic> json) {
+    return Roommate(
+      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      userId: json['userId'] is int
+          ? json['userId']
+          : int.parse(json['userId'].toString()),
+      accommodationId: json['accommodationId'] is int
+          ? json['accommodationId']
+          : int.parse(json['accommodationId'].toString()),
+      moveInDate: DateTime.parse(json['moveInDate']),
+      moveOutDate: json['moveOutDate'] != null
+          ? DateTime.parse(json['moveOutDate'])
+          : null,
+      monthlyShare: double.parse(json['monthlyShare'].toString()),
+      isCurrentResident: json['isCurrentResident'] ?? true,
+      user: User.fromJson(json['user']),
+    );
+  }
 }
 
 class Message {
@@ -259,9 +344,13 @@ class Message {
 
   factory Message.fromJson(Map<String, dynamic> json) {
     return Message(
-      id: json['id'],
-      senderId: json['senderId'],
-      receiverId: json['receiverId'],
+      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      senderId: json['senderId'] is int
+          ? json['senderId']
+          : int.parse(json['senderId'].toString()),
+      receiverId: json['receiverId'] is int
+          ? json['receiverId']
+          : int.parse(json['receiverId'].toString()),
       content: json['content'],
       accommodationId: json['accommodationId'],
       isRead: json['isRead'] ?? false,
@@ -285,7 +374,9 @@ class Conversation {
 
   factory Conversation.fromJson(Map<String, dynamic> json) {
     return Conversation(
-      partnerId: json['partnerId'],
+      partnerId: json['partnerId'] is int
+          ? json['partnerId']
+          : int.parse(json['partnerId'].toString()),
       partner: User.fromJson(json['partner']),
       lastMessage: Message.fromJson(json['lastMessage']),
       unreadCount: json['unreadCount'] ?? 0,
@@ -324,16 +415,30 @@ class Review {
 
   factory Review.fromJson(Map<String, dynamic> json) {
     return Review(
-      id: json['id'],
-      userId: json['userId'],
-      accommodationId: json['accommodationId'],
+      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      userId: json['userId'] is int
+          ? json['userId']
+          : int.parse(json['userId'].toString()),
+      accommodationId: json['accommodationId'] is int
+          ? json['accommodationId']
+          : int.parse(json['accommodationId'].toString()),
       rating: double.parse(json['rating'].toString()),
       comment: json['comment'],
-      cleanliness: json['cleanliness'] != null ? double.parse(json['cleanliness'].toString()) : null,
-      communication: json['communication'] != null ? double.parse(json['communication'].toString()) : null,
-      accuracy: json['accuracy'] != null ? double.parse(json['accuracy'].toString()) : null,
-      location: json['location'] != null ? double.parse(json['location'].toString()) : null,
-      valueForMoney: json['valueForMoney'] != null ? double.parse(json['valueForMoney'].toString()) : null,
+      cleanliness: json['cleanliness'] != null
+          ? double.parse(json['cleanliness'].toString())
+          : null,
+      communication: json['communication'] != null
+          ? double.parse(json['communication'].toString())
+          : null,
+      accuracy: json['accuracy'] != null
+          ? double.parse(json['accuracy'].toString())
+          : null,
+      location: json['location'] != null
+          ? double.parse(json['location'].toString())
+          : null,
+      valueForMoney: json['valueForMoney'] != null
+          ? double.parse(json['valueForMoney'].toString())
+          : null,
       reviewer: User.fromJson(json['reviewer']),
       createdAt: DateTime.parse(json['createdAt']),
     );

@@ -26,7 +26,7 @@ class ReviewCard extends StatelessWidget {
                       : null,
                   child: review.reviewer.profileImage == null
                       ? Text(
-                          review.reviewer.firstName[0].toUpperCase(),
+                          (review.reviewer.firstName.isNotEmpty ? review.reviewer.firstName[0] : '?').toUpperCase(),
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,

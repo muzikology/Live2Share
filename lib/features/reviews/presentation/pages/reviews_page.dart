@@ -41,7 +41,7 @@ class _ReviewsPageState extends ConsumerState<ReviewsPage> {
     try {
       final apiService = ref.read(apiServiceProvider);
       final response = await apiService.get(
-        '/api/reviews/accommodations/${widget.accommodationId}',
+        '/reviews/accommodations/${widget.accommodationId}',
       );
 
       if (!mounted) return;

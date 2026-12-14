@@ -138,3 +138,82 @@ enum AccommodationType {
     );
   }
 }
+
+class AccommodationMatch {
+  final Accommodation accommodation;
+  final int matchScore;
+
+  const AccommodationMatch({
+    required this.accommodation,
+    required this.matchScore,
+  });
+
+  factory AccommodationMatch.fromJson(Map<String, dynamic> json) {
+    final accommodationJson = json['accommodation'] ?? json;
+    return AccommodationMatch(
+      accommodation: Accommodation.fromJson(accommodationJson),
+      matchScore: int.tryParse((json['matchScore'] ?? json['score'] ?? '0').toString()) ?? 0,
+    );
+  }
+}
+
+class MatchedTenant {
+  final int id;
+  final String firstName;
+  final String lastName;
+  final String email;
+  final String? phone;
+  final String? profileImage;
+  final String? bio;
+  final String? university;
+  final String? studyField;
+  final bool isVerified;
+
+  const MatchedTenant({
+    required this.id,
+    required this.firstName,
+    required this.lastName,
+    required this.email,
+    this.phone,
+    this.profileImage,
+    this.bio,
+    this.university,
+    this.studyField,
+    required this.isVerified,
+  });
+
+  String get fullName => '$firstName $lastName';
+
+  factory MatchedTenant.fromJson(Map<String, dynamic> json) {
+    return MatchedTenant(
+      id: json['id'] as int,
+      firstName: (json['firstName'] as String?) ?? '',
+      lastName: (json['lastName'] as String?) ?? '',
+      email: (json['email'] as String?) ?? '',
+      phone: json['phone'] as String?,
+      profileImage: json['profileImage'] as String?,
+      bio: json['bio'] as String?,
+      university: json['university'] as String?,
+      studyField: json['studyField'] as String?,
+      isVerified: json['isVerified'] as bool? ?? false,
+    );
+  }
+}
+
+class TenantMatch {
+  final MatchedTenant tenant;
+  final int matchScore;
+
+  const TenantMatch({
+    required this.tenant,
+    required this.matchScore,
+  });
+
+  factory TenantMatch.fromJson(Map<String, dynamic> json) {
+    return TenantMatch(
+      tenant: MatchedTenant.fromJson(json['tenant'] as Map<String, dynamic>),
+      matchScore: int.tryParse((json['matchScore'] ?? '0').toString()) ?? 0,
+    );
+  }
+}
+

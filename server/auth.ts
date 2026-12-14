@@ -1,7 +1,21 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-change-in-production";
+function resolveJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    if (!secret || secret.length < 32) {
+      throw new Error(
+        "JWT_SECRET must be set to a strong value (at least 32 characters) in production",
+      );
+    }
+    return secret;
+  }
+  // Development/test fallback only - never used when NODE_ENV=production.
+  return secret || "dev-only-insecure-secret-change-before-production";
+}
+
+export const JWT_SECRET = resolveJwtSecret();
 
 export interface AuthRequest extends Request {
   userId?: number;
@@ -43,14 +57,24 @@ export const optionalAuth = (req: AuthRequest, res: Response, next: NextFunction
 };
 
 export const requireLandlord = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.userType !== "landlord") {
-    return res.status(403).json({ message: "This action requires landlord privileges" });
+  const allowedRoles = ["landlord", "agent", "admin"];
+  if (!allowedRoles.includes(req.userType || "")) {
+    return res.status(403).json({ message: "This action requires landlord or agent privileges" });
+  }
+  next();
+};
+
+export const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
+  const allowedRoles = ["admin"];
+  if (!allowedRoles.includes(req.userType || "")) {
+    return res.status(403).json({ message: "This action requires admin privileges" });
   }
   next();
 };
 
 export const requireTenant = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.userType !== "tenant") {
+  const allowedRoles = ["tenant", "student", "both", "admin"];
+  if (!allowedRoles.includes(req.userType || "")) {
     return res.status(403).json({ message: "This action requires tenant privileges" });
   }
   next();

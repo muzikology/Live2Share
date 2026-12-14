@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:student_share/core/models/accommodation.dart';
-import 'package:student_share/core/models/student_user.dart';
-import 'package:student_share/core/services/api_service.dart';
-import 'package:student_share/features/accommodations/presentation/widgets/roommate_profiles_widget.dart';
-import 'package:student_share/features/accommodations/presentation/widgets/application_form_widget.dart';
-import 'package:student_share/features/accommodations/presentation/widgets/rent_calculator_widget.dart';
+import 'package:live2share/core/models/accommodation.dart';
+import 'package:live2share/core/models/student_user.dart';
+import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/roommate_profiles_widget.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/application_form_widget.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/rent_calculator_widget.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 final accommodationProvider = FutureProvider.family<Accommodation, int>((ref, id) async {

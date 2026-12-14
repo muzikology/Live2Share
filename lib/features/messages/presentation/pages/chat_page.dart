@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:student_share/core/models/models.dart';
-import 'package:student_share/core/services/dio_api_service.dart';
+import 'package:live2share/core/models/models.dart';
+import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:intl/intl.dart';
 
@@ -169,7 +169,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   ? CachedNetworkImageProvider(_otherUser!.profileImage!)
                   : null,
               child: _otherUser?.profileImage == null && _otherUser != null
-                  ? Text(_otherUser!.firstName[0])
+                  ? Text(_otherUser!.firstName.isNotEmpty ? _otherUser!.firstName[0] : '?')
                   : null,
             ),
             const SizedBox(width: 12),
@@ -297,9 +297,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   Widget _buildMessageBubble(Message message, int index) {
-    final apiService = ref.read(apiServiceProvider);
     final isMe = message.senderId.toString() != widget.otherUserId.toString();
-    
     // Show date separator if it's a new day
     final showDateSeparator = index == 0 ||
         !_isSameDay(_messages[index - 1].createdAt, message.createdAt);
@@ -413,7 +411,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 ? CachedNetworkImageProvider(_otherUser!.profileImage!)
                 : null,
             child: _otherUser!.profileImage == null
-                ? Text(_otherUser!.firstName[0], style: const TextStyle(fontSize: 32))
+                ? Text(_otherUser!.firstName.isNotEmpty ? _otherUser!.firstName[0] : '?', style: const TextStyle(fontSize: 32))
                 : null,
           ),
           const SizedBox(height: 16),

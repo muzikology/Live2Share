@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:student_share/core/models/models.dart';
-import 'package:student_share/core/services/dio_api_service.dart';
+import 'package:live2share/core/models/models.dart';
+import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
@@ -112,7 +112,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
                 : null,
             child: conversation.partner.profileImage == null
                 ? Text(
-                    conversation.partner.firstName[0],
+                    conversation.partner.firstName.isNotEmpty ? conversation.partner.firstName[0] : '?',
                     style: const TextStyle(fontSize: 20),
                   )
                 : null,

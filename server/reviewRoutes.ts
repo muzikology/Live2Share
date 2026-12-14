@@ -1,26 +1,42 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
-import { reviews, userReviews } from "@shared/schema";
-import { eq, and, desc, avg, count, sql } from "drizzle-orm";
+import { reviews, userReviews, users } from "@shared/schema";
+import { eq, and, desc, avg, count } from "drizzle-orm";
 import { authenticateToken, requireTenant, type AuthRequest } from "./auth";
 
 const router = Router();
+
+const reviewerColumns = {
+  id: users.id,
+  firstName: users.firstName,
+  lastName: users.lastName,
+  profileImage: users.profileImage,
+  isVerified: users.isVerified,
+};
+
+// The mobile client uses `valueForMoney`; the table column is `value`.
+// `accuracy` is accepted for client compatibility but is not stored.
+const accommodationReviewFields = {
+  rating: z.number().min(1).max(5),
+  comment: z.string().min(10).max(1000),
+  cleanliness: z.number().min(1).max(5).optional(),
+  communication: z.number().min(1).max(5).optional(),
+  location: z.number().min(1).max(5).optional(),
+  valueForMoney: z.number().min(1).max(5).optional(),
+};
+
+function withClientFields<T extends { value: number | null }>(review: T) {
+  const { value, ...rest } = review;
+  return { ...rest, valueForMoney: value };
+}
 
 // POST /api/reviews/accommodations/:id - Review an accommodation
 router.post("/accommodations/:id", authenticateToken, requireTenant, async (req: AuthRequest, res) => {
   try {
     const accommodationId = parseInt(req.params.id);
     
-    const reviewData = z.object({
-      rating: z.number().min(1).max(5),
-      comment: z.string().min(10).max(1000),
-      cleanliness: z.number().min(1).max(5).optional(),
-      communication: z.number().min(1).max(5).optional(),
-      accuracy: z.number().min(1).max(5).optional(),
-      location: z.number().min(1).max(5).optional(),
-      valueForMoney: z.number().min(1).max(5).optional(),
-    }).parse(req.body);
+    const reviewData = z.object(accommodationReviewFields).parse(req.body);
 
     // Check if user already reviewed this accommodation
     const existing = await db.query.reviews.findFirst({
@@ -41,14 +57,11 @@ router.post("/accommodations/:id", authenticateToken, requireTenant, async (req:
       comment: reviewData.comment,
       cleanliness: reviewData.cleanliness || null,
       communication: reviewData.communication || null,
-      accuracy: reviewData.accuracy || null,
       location: reviewData.location || null,
-      valueForMoney: reviewData.valueForMoney || null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      value: reviewData.valueForMoney || null,
     }).returning();
 
-    res.status(201).json(review);
+    res.status(201).json(withClientFields(review));
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ 
@@ -66,21 +79,13 @@ router.get("/accommodations/:id", async (req, res) => {
   try {
     const accommodationId = parseInt(req.params.id);
     
-    const accommodationReviews = await db.query.reviews.findMany({
-      where: eq(reviews.accommodationId, accommodationId),
-      with: {
-        reviewer: {
-          columns: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            profileImage: true,
-            isVerified: true,
-          }
-        }
-      },
-      orderBy: [desc(reviews.createdAt)],
-    });
+    const rows = await db
+      .select({ review: reviews, reviewer: reviewerColumns })
+      .from(reviews)
+      .innerJoin(users, eq(reviews.reviewerId, users.id))
+      .where(eq(reviews.accommodationId, accommodationId))
+      .orderBy(desc(reviews.createdAt));
+    const accommodationReviews = rows.map(({ review, reviewer }) => ({ ...withClientFields(review), reviewer }));
 
     // Calculate average ratings
     const result = await db
@@ -143,8 +148,6 @@ router.post("/users/:id", authenticateToken, requireTenant, async (req: AuthRequ
       communication: reviewData.communication || null,
       respectfulness: reviewData.respectfulness || null,
       reliability: reviewData.reliability || null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
     }).returning();
 
     res.status(201).json(review);
@@ -165,21 +168,13 @@ router.get("/users/:id", async (req, res) => {
   try {
     const userId = parseInt(req.params.id);
     
-    const userReviewsList = await db.query.userReviews.findMany({
-      where: eq(userReviews.reviewedUserId, userId),
-      with: {
-        reviewer: {
-          columns: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            profileImage: true,
-            isVerified: true,
-          }
-        }
-      },
-      orderBy: [desc(userReviews.createdAt)],
-    });
+    const userRows = await db
+      .select({ review: userReviews, reviewer: reviewerColumns })
+      .from(userReviews)
+      .innerJoin(users, eq(userReviews.reviewerId, users.id))
+      .where(eq(userReviews.reviewedUserId, userId))
+      .orderBy(desc(userReviews.createdAt));
+    const userReviewsList = userRows.map(({ review, reviewer }) => ({ ...review, reviewer }));
 
     // Calculate average ratings
     const result = await db
@@ -220,22 +215,14 @@ router.put("/accommodations/:reviewId", authenticateToken, async (req: AuthReque
       return res.status(403).json({ message: "Not authorized to update this review" });
     }
 
-    const updateData = z.object({
-      rating: z.number().min(1).max(5).optional(),
-      comment: z.string().min(10).max(1000).optional(),
-      cleanliness: z.number().min(1).max(5).optional(),
-      communication: z.number().min(1).max(5).optional(),
-      accuracy: z.number().min(1).max(5).optional(),
-      location: z.number().min(1).max(5).optional(),
-      valueForMoney: z.number().min(1).max(5).optional(),
-    }).parse(req.body);
+    const { valueForMoney, ...updateRest } = z.object(accommodationReviewFields).partial().parse(req.body);
 
     const [updated] = await db.update(reviews)
-      .set({ ...updateData, updatedAt: new Date() })
+      .set({ ...updateRest, ...(valueForMoney !== undefined && { value: valueForMoney }) })
       .where(eq(reviews.id, reviewId))
       .returning();
 
-    res.json(updated);
+    res.json(withClientFields(updated));
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ 

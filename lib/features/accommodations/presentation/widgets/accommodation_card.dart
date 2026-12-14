@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:student_share/core/models/accommodation.dart';
+import 'package:live2share/core/models/accommodation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 class AccommodationCard extends StatelessWidget {

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/dio_api_service.dart';
 import 'roommate_profile_page.dart';
 
 class RoommateMatch {
   final User user;
-  final double compatibilityScore;
+  final int? compatibilityScore;
 
   RoommateMatch({
     required this.user,
@@ -15,9 +16,10 @@ class RoommateMatch {
   });
 
   factory RoommateMatch.fromJson(Map<String, dynamic> json) {
+    final userJson = json['user'] as Map<String, dynamic>? ?? json;
     return RoommateMatch(
-      user: User.fromJson(json),
-      compatibilityScore: double.parse(json['compatibilityScore']?.toString() ?? '0'),
+      user: User.fromJson(userJson),
+      compatibilityScore: (json['compatibilityScore'] as num?)?.toInt(),
     );
   }
 }
@@ -26,16 +28,15 @@ class RoommateMatchesPage extends ConsumerStatefulWidget {
   const RoommateMatchesPage({super.key});
 
   @override
-  ConsumerState<RoommateMatchesPage> createState() => _RoommateMatchesPageState();
+  ConsumerState<RoommateMatchesPage> createState() =>
+      _RoommateMatchesPageState();
 }
 
 class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
   List<RoommateMatch> _matches = [];
   bool _isLoading = true;
   String? _error;
-  String? _universityFilter;
-  String? _genderFilter;
-  double _minCompatibility = 50;
+  double _minCompatibility = 0;
 
   @override
   void initState() {
@@ -52,13 +53,11 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
     try {
       final apiService = ref.read(apiServiceProvider);
       final queryParams = <String, dynamic>{
-        'minCompatibility': _minCompatibility,
-        if (_universityFilter != null) 'university': _universityFilter,
-        if (_genderFilter != null) 'gender': _genderFilter,
+        'minCompatibility': _minCompatibility.toInt(),
       };
 
       final response = await apiService.get(
-        '/api/roommates/potential',
+        '/roommates/potential',
         queryParameters: queryParams,
       );
 
@@ -72,7 +71,7 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
       });
     } catch (e) {
       if (!mounted) return;
-      
+
       setState(() {
         _error = e.toString();
         _isLoading = false;
@@ -81,6 +80,7 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
   }
 
   void _showFilters() {
+    var threshold = _minCompatibility;
     showModalBottomSheet(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -98,50 +98,33 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // Minimum Compatibility
               Text(
-                'Minimum Compatibility: ${_minCompatibility.toInt()}%',
+                threshold == 0
+                    ? 'Show all profiles'
+                    : 'Minimum compatibility: ${threshold.toInt()}%',
                 style: const TextStyle(fontSize: 16),
               ),
               Slider(
-                value: _minCompatibility,
+                value: threshold,
                 min: 0,
                 max: 100,
                 divisions: 10,
-                label: '${_minCompatibility.toInt()}%',
+                label: '${threshold.toInt()}%',
                 onChanged: (value) {
-                  setModalState(() => _minCompatibility = value);
-                },
-              ),
-              const SizedBox(height: 16),
-              
-              // Gender Filter
-              DropdownButtonFormField<String?>(
-                value: _genderFilter,
-                decoration: const InputDecoration(
-                  labelText: 'Gender Preference',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: null, child: Text('Any')),
-                  DropdownMenuItem(value: 'male', child: Text('Male')),
-                  DropdownMenuItem(value: 'female', child: Text('Female')),
-                  DropdownMenuItem(value: 'other', child: Text('Other')),
-                ],
-                onChanged: (value) {
-                  setModalState(() => _genderFilter = value);
+                  setModalState(() => threshold = value);
                 },
               ),
               const SizedBox(height: 24),
-              
+
               // Apply button
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.pop(context);
-                    setState(() {});
+                    _minCompatibility = threshold;
                     _loadMatches();
                   },
                   style: ElevatedButton.styleFrom(
@@ -161,9 +144,15 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Find Roommates'),
+        title: const Text('Find a roommate'),
         actions: [
           IconButton(
+            tooltip: 'Roommate requests',
+            icon: const Icon(Icons.inbox_outlined),
+            onPressed: () => context.push('/roommate-requests'),
+          ),
+          IconButton(
+            tooltip: 'Matching filters',
             icon: const Icon(Icons.filter_list),
             onPressed: _showFilters,
           ),
@@ -186,7 +175,7 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
             Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
             const SizedBox(height: 16),
             Text(
-              'Failed to load matches',
+              'Could not load matches',
               style: TextStyle(fontSize: 18, color: Colors.grey[600]),
             ),
             const SizedBox(height: 8),
@@ -214,12 +203,12 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
             Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
             const SizedBox(height: 16),
             Text(
-              'No matches found',
+              'No compatible matches yet',
               style: TextStyle(fontSize: 18, color: Colors.grey[600]),
             ),
             const SizedBox(height: 8),
             Text(
-              'Try adjusting your filters',
+              'Complete your profile or adjust your matching filters',
               style: TextStyle(fontSize: 14, color: Colors.grey[500]),
             ),
             const SizedBox(height: 24),
@@ -247,8 +236,9 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
   }
 
   Widget _buildMatchCard(RoommateMatch match) {
-    final compatibilityColor = _getCompatibilityColor(match.compatibilityScore);
-    
+    final colors = Theme.of(context).colorScheme;
+    final score = match.compatibilityScore;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       child: InkWell(
@@ -258,7 +248,6 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
             MaterialPageRoute(
               builder: (context) => RoommateProfilePage(
                 userId: match.user.id,
-                compatibilityScore: match.compatibilityScore,
               ),
             ),
           );
@@ -275,11 +264,15 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                       CircleAvatar(
                         radius: 36,
                         backgroundImage: match.user.profileImage != null
-                            ? CachedNetworkImageProvider(match.user.profileImage!)
+                            ? CachedNetworkImageProvider(
+                                match.user.profileImage!)
                             : null,
                         child: match.user.profileImage == null
                             ? Text(
-                                match.user.firstName[0].toUpperCase(),
+                                (match.user.firstName.isNotEmpty
+                                        ? match.user.firstName[0]
+                                        : '?')
+                                    .toUpperCase(),
                                 style: const TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.bold,
@@ -307,7 +300,7 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                     ],
                   ),
                   const SizedBox(width: 16),
-                  
+
                   // User Info
                   Expanded(
                     child: Column(
@@ -324,7 +317,8 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                         if (match.user.university != null)
                           Row(
                             children: [
-                              const Icon(Icons.school, size: 14, color: Colors.grey),
+                              const Icon(Icons.school,
+                                  size: 14, color: Colors.grey),
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
@@ -349,33 +343,30 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                       ],
                     ),
                   ),
-                  
+
                   // Compatibility Score
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: compatibilityColor.withOpacity(0.1),
+                      color: colors.secondaryContainer,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: compatibilityColor,
-                        width: 2,
-                      ),
                     ),
                     child: Column(
                       children: [
                         Text(
-                          '${match.compatibilityScore.toInt()}%',
+                          score == null ? '—' : '$score%',
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: compatibilityColor,
+                            color: colors.onSecondaryContainer,
                           ),
                         ),
                         Text(
-                          'Match',
+                          score == null ? 'Not scored' : 'Match',
                           style: TextStyle(
                             fontSize: 11,
-                            color: compatibilityColor,
+                            color: colors.onSecondaryContainer,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -384,7 +375,7 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                   ),
                 ],
               ),
-              
+
               // Bio preview
               if (match.user.bio != null) ...[
                 const SizedBox(height: 12),
@@ -398,19 +389,34 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
-              
+
               // Tags
               const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Compatibility reflects shared preferences, not identity or safety.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey[600],
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
                   if (match.user.cleanlinessLevel != null)
-                    _buildTag('Cleanliness: ${match.user.cleanlinessLevel}/5'),
+                    _buildTag('Cleanliness: ${match.user.cleanlinessLevel}/10'),
                   if (match.user.noiseLevel != null)
-                    _buildTag('Noise: ${match.user.noiseLevel}/5'),
-                  if (match.user.lifestyle != null && match.user.lifestyle!.isNotEmpty)
-                    ...match.user.lifestyle!.take(2).map((item) => _buildTag(item)),
+                    _buildTag('Noise: ${match.user.noiseLevel}/10'),
+                  if (match.user.lifestyle != null &&
+                      match.user.lifestyle!.isNotEmpty)
+                    ...match.user.lifestyle!
+                        .take(2)
+                        .map((item) => _buildTag(item)),
                 ],
               ),
             ],
@@ -436,12 +442,5 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
         ),
       ),
     );
-  }
-
-  Color _getCompatibilityColor(double score) {
-    if (score >= 80) return Colors.green;
-    if (score >= 60) return Colors.lightGreen;
-    if (score >= 40) return Colors.orange;
-    return Colors.red;
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:student_share/features/accommodations/presentation/pages/accommodations_page.dart';
+import 'package:live2share/features/accommodations/presentation/pages/accommodations_page.dart';
+import 'package:live2share/core/widgets/location_autocomplete_field.dart';
 
 class SearchFiltersWidget extends StatefulWidget {
   final Function(SearchFilters?) onFiltersChanged;
@@ -72,15 +73,14 @@ class _SearchFiltersWidgetState extends State<SearchFiltersWidget> {
             ),
             const SizedBox(height: 16),
 
-            // Location Search (Always Visible)
-            TextFormField(
+            // Location Search with Autocomplete (Always Visible)
+            LocationAutocompleteField(
               controller: _locationController,
-              decoration: const InputDecoration(
-                labelText: 'Location (City/Area)',
-                hintText: 'e.g., Cape Town, Rosebank',
-                prefixIcon: Icon(Icons.location_on),
-              ),
-              onChanged: (value) => _updateFilters(),
+              labelText: 'Location (City/Area)',
+              hintText: 'e.g., Cape Town, Rosebank',
+              onPlaceSelected: (_) {
+                _updateFilters();
+              },
             ),
 
             if (_isExpanded) ...[

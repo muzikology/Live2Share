@@ -43,7 +43,7 @@ class _ReviewFormPageState extends ConsumerState<ReviewFormPage> {
     try {
       final apiService = ref.read(apiServiceProvider);
       await apiService.post(
-        '/api/reviews/accommodations/${widget.accommodationId}',
+        '/reviews/accommodations/${widget.accommodationId}',
         data: {
           'rating': _overallRating,
           'comment': _commentController.text.trim(),

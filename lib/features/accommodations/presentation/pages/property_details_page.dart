@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:student_share/core/models/models.dart';
-import 'package:student_share/core/services/dio_api_service.dart';
+import 'package:live2share/core/models/models.dart';
+import 'package:live2share/core/services/dio_api_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../reviews/presentation/pages/reviews_page.dart';
+import '../widgets/application_form_widget.dart';
 
 class PropertyDetailsPage extends ConsumerStatefulWidget {
   final int accommodationId;
@@ -136,6 +137,17 @@ class _PropertyDetailsPageState extends ConsumerState<PropertyDetailsPage> {
           SliverAppBar(
             expandedHeight: 300,
             pinned: true,
+            leading: IconButton(
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/accommodations');
+                }
+              },
+              icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back',
+            ),
             flexibleSpace: FlexibleSpaceBar(
               background: accommodation.images != null && accommodation.images!.isNotEmpty
                   ? PageView.builder(
@@ -389,6 +401,151 @@ class _PropertyDetailsPageState extends ConsumerState<PropertyDetailsPage> {
                   ),
                   const SizedBox(height: 24),
 
+                  // Current Roommates
+                  if (accommodation.currentRoommates != null && accommodation.currentRoommates!.isNotEmpty) ...[
+                    Text(
+                      'Current Residents (${accommodation.currentRoommates!.length})',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: accommodation.currentRoommates!.length,
+                      itemBuilder: (context, index) {
+                        final roommate = accommodation.currentRoommates![index];
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: ExpansionTile(
+                            leading: CircleAvatar(
+                              backgroundImage: roommate.user.profileImage != null
+                                  ? CachedNetworkImageProvider(roommate.user.profileImage!)
+                                  : null,
+                              child: roommate.user.profileImage == null
+                                  ? Text(roommate.user.firstName.isNotEmpty ? roommate.user.firstName[0] : '?')
+                                  : null,
+                            ),
+                            title: Row(
+                              children: [
+                                Text(roommate.user.fullName),
+                                if (roommate.user.isVerified) ...[
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.verified, size: 16, color: Colors.blue),
+                                ],
+                              ],
+                            ),
+                            subtitle: Text(
+                              roommate.user.university ?? 'Student',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (roommate.user.bio != null) ...[
+                                      Text(
+                                        'About',
+                                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(roommate.user.bio!),
+                                      const SizedBox(height: 12),
+                                    ],
+                                    if (roommate.user.studyField != null) ...[
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.school, size: 16),
+                                          const SizedBox(width: 8),
+                                          Text('${roommate.user.studyField} - Year ${roommate.user.yearOfStudy ?? "N/A"}'),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    if (roommate.user.lifestyle != null && roommate.user.lifestyle!.isNotEmpty) ...[
+                                      Text(
+                                        'Lifestyle',
+                                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 4,
+                                        children: roommate.user.lifestyle!.map((l) => Chip(
+                                          label: Text(l, style: const TextStyle(fontSize: 11)),
+                                          visualDensity: VisualDensity.compact,
+                                        )).toList(),
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    if (roommate.user.hobbies != null && roommate.user.hobbies!.isNotEmpty) ...[
+                                      Text(
+                                        'Hobbies',
+                                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 4,
+                                        children: roommate.user.hobbies!.map((h) => Chip(
+                                          label: Text(h, style: const TextStyle(fontSize: 11)),
+                                          visualDensity: VisualDensity.compact,
+                                        )).toList(),
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    Row(
+                                      children: [
+                                        if (roommate.user.sleepSchedule != null)
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                const Text('Sleep', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                                Text(roommate.user.sleepSchedule!, style: const TextStyle(fontSize: 12)),
+                                              ],
+                                            ),
+                                          ),
+                                        if (roommate.user.cleanlinessLevel != null)
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                const Text('Cleanliness', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                                Text('${roommate.user.cleanlinessLevel}/10', style: const TextStyle(fontSize: 12)),
+                                              ],
+                                            ),
+                                          ),
+                                        if (roommate.user.noiseLevel != null)
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                const Text('Noise', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                                Text('${roommate.user.noiseLevel}/10', style: const TextStyle(fontSize: 12)),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+
                   // Landlord Info
                   if (accommodation.landlord != null) ...[
                     Text(
@@ -405,7 +562,7 @@ class _PropertyDetailsPageState extends ConsumerState<PropertyDetailsPage> {
                               ? CachedNetworkImageProvider(accommodation.landlord!.profileImage!)
                               : null,
                           child: accommodation.landlord!.profileImage == null
-                              ? Text(accommodation.landlord!.firstName[0])
+                              ? Text(accommodation.landlord!.firstName.isNotEmpty ? accommodation.landlord!.firstName[0] : '?')
                               : null,
                         ),
                         title: Row(
@@ -451,9 +608,20 @@ class _PropertyDetailsPageState extends ConsumerState<PropertyDetailsPage> {
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: () {
-                    // Apply functionality
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Application feature coming soon')),
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (ctx) {
+                        final scrollController = ScrollController();
+                        return SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.85,
+                          child: ApplicationFormWidget(
+                            accommodationId: widget.accommodationId,
+                            scrollController: scrollController,
+                            onSuccess: () {},
+                          ),
+                        );
+                      },
                     );
                   },
                   icon: const Icon(Icons.send),

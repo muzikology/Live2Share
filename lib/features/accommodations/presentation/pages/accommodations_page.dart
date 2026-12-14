@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:student_share/core/models/accommodation.dart';
-import 'package:student_share/core/services/api_service.dart';
-import 'package:student_share/features/accommodations/presentation/widgets/accommodation_card.dart';
-import 'package:student_share/features/accommodations/presentation/widgets/search_filters.dart';
+import 'package:live2share/core/models/accommodation.dart';
+import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/accommodation_card.dart';
+import 'package:live2share/features/accommodations/presentation/widgets/search_filters.dart';
 
-final accommodationsProvider = FutureProvider.family<List<Accommodation>, SearchFilters?>((ref, filters) async {
+final accommodationsProvider =
+    FutureProvider.family<List<Accommodation>, (SearchFilters?, bool)>(
+        (ref, search) async {
+  final (filters, roomsOnly) = search;
   return ApiService.getAccommodations(
     city: filters?.location,
     accommodationType: filters?.accommodationType,
@@ -14,11 +17,14 @@ final accommodationsProvider = FutureProvider.family<List<Accommodation>, Search
     maxRent: filters?.maxRent,
     availableRooms: filters?.availableRooms,
     university: filters?.university,
+    roomsOnly: roomsOnly,
   );
 });
 
 class AccommodationsPage extends ConsumerStatefulWidget {
-  const AccommodationsPage({super.key});
+  const AccommodationsPage({super.key, this.roomsOnly = false});
+
+  final bool roomsOnly;
 
   @override
   ConsumerState<AccommodationsPage> createState() => _AccommodationsPageState();
@@ -29,11 +35,20 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final accommodationsAsync = ref.watch(accommodationsProvider(_currentFilters));
+    final search = accommodationsProvider((_currentFilters, widget.roomsOnly));
+    final accommodationsAsync = ref.watch(search);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Student Accommodation'),
+        leading: IconButton(
+          onPressed: () => context.go('/'),
+          icon: Icon(
+            Icons.home_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          tooltip: 'Home',
+        ),
+        title: Text(widget.roomsOnly ? 'Rooms to rent' : 'Places to live'),
         actions: [
           IconButton(
             onPressed: () => context.go('/list-accommodation'),
@@ -65,7 +80,7 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
                         ),
                         SizedBox(height: 16),
                         Text(
-                          'No accommodations found',
+                          'No places found',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
@@ -85,9 +100,7 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
                 }
 
                 return RefreshIndicator(
-                  onRefresh: () async {
-                    ref.invalidate(accommodationsProvider(_currentFilters));
-                  },
+                  onRefresh: () => ref.refresh(search.future),
                   child: ListView.builder(
                     padding: const EdgeInsets.all(16),
                     itemCount: accommodations.length,
@@ -96,7 +109,8 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
                         padding: const EdgeInsets.only(bottom: 16),
                         child: AccommodationCard(
                           accommodation: accommodations[index],
-                          onTap: () => context.go('/accommodation/${accommodations[index].id}'),
+                          onTap: () => context
+                              .go('/accommodation/${accommodations[index].id}'),
                         ),
                       );
                     },
@@ -109,7 +123,7 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
                   children: [
                     CircularProgressIndicator(),
                     SizedBox(height: 16),
-                    Text('Loading accommodations...'),
+                    Text('Finding places for you...'),
                   ],
                 ),
               ),
@@ -124,7 +138,7 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Error loading accommodations',
+                      'Could not load places',
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 8),
@@ -135,7 +149,7 @@ class _AccommodationsPageState extends ConsumerState<AccommodationsPage> {
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton(
-                      onPressed: () => ref.invalidate(accommodationsProvider(_currentFilters)),
+                      onPressed: () => ref.invalidate(search),
                       child: const Text('Retry'),
                     ),
                   ],

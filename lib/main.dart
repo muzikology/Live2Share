@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:student_share/core/theme/app_theme.dart';
-import 'package:student_share/features/accommodations/presentation/pages/accommodations_page.dart';
-import 'package:student_share/features/accommodations/presentation/pages/accommodation_details_page.dart';
-import 'package:student_share/features/accommodations/presentation/pages/list_accommodation_page.dart';
-import 'package:student_share/features/home/presentation/pages/home_page.dart';
-import 'package:student_share/features/applications/presentation/pages/applications_page.dart';
-import 'package:student_share/features/authentication/presentation/pages/login_page.dart';
-import 'package:student_share/features/authentication/presentation/pages/signup_page.dart';
-import 'package:student_share/features/accommodations/presentation/pages/property_details_page.dart';
-import 'package:student_share/features/messages/presentation/pages/messages_page.dart';
-import 'package:student_share/features/messages/presentation/pages/chat_page.dart';
-import 'package:student_share/features/profile/presentation/pages/profile_page.dart';
-import 'package:student_share/features/roommates/presentation/pages/roommate_matches_page.dart';
-import 'package:student_share/features/roommates/presentation/pages/roommate_requests_page.dart';
+import 'package:live2share/core/theme/app_theme.dart';
+import 'package:live2share/features/accommodations/presentation/pages/accommodations_page.dart';
+import 'package:live2share/features/accommodations/presentation/pages/add_accommodation_page.dart';
+import 'package:live2share/features/accommodations/presentation/pages/property_details_page.dart';
+import 'package:live2share/features/applications/presentation/pages/applications_page.dart';
+import 'package:live2share/features/authentication/presentation/pages/login_page.dart';
+import 'package:live2share/features/authentication/presentation/pages/signup_page.dart';
+import 'package:live2share/features/authentication/presentation/pages/reset_password_page.dart';
+import 'package:live2share/features/home/presentation/pages/home_page.dart';
+import 'package:live2share/features/messages/presentation/pages/chat_page.dart';
+import 'package:live2share/features/messages/presentation/pages/messages_page.dart';
+import 'package:live2share/features/profile/presentation/pages/profile_page.dart';
+import 'package:live2share/features/roommates/presentation/pages/roommate_matches_page.dart';
+import 'package:live2share/features/roommates/presentation/pages/roommate_requests_page.dart';
+import 'package:live2share/features/tenants/presentation/pages/tenant_preferences_page.dart';
+import 'package:live2share/features/landlord/presentation/pages/landlord_dashboard_page.dart';
+import 'package:live2share/features/landlord/presentation/pages/tenant_matches_page.dart';
+import 'package:live2share/features/accommodations/presentation/pages/property_matches_page.dart';
 
 void main() {
   runApp(const ProviderScope(child: StudentShareApp()));
@@ -50,6 +54,11 @@ final _router = GoRouter(
       builder: (context, state) => const LoginPage(),
     ),
     GoRoute(
+      path: '/reset-password',
+      name: 'reset-password',
+      builder: (context, state) => const ResetPasswordPage(),
+    ),
+    GoRoute(
       path: '/signup',
       name: 'signup',
       builder: (context, state) => const SignupPage(),
@@ -57,7 +66,9 @@ final _router = GoRouter(
     GoRoute(
       path: '/accommodations',
       name: 'accommodations',
-      builder: (context, state) => const AccommodationsPage(),
+      builder: (context, state) => AccommodationsPage(
+        roomsOnly: state.uri.queryParameters['rooms'] == 'true',
+      ),
     ),
     GoRoute(
       path: '/accommodation/:id',
@@ -86,7 +97,12 @@ final _router = GoRouter(
     GoRoute(
       path: '/list-accommodation',
       name: 'list-accommodation',
-      builder: (context, state) => const ListAccommodationPage(),
+      builder: (context, state) => const AddAccommodationPage(),
+    ),
+    GoRoute(
+      path: '/add-accommodation',
+      name: 'add-accommodation',
+      builder: (context, state) => const AddAccommodationPage(),
     ),
     GoRoute(
       path: '/applications',
@@ -102,6 +118,28 @@ final _router = GoRouter(
       path: '/roommate-requests',
       name: 'roommate-requests',
       builder: (context, state) => const RoommateRequestsPage(),
+    ),
+    GoRoute(
+      path: '/tenant-preferences',
+      name: 'tenant-preferences',
+      builder: (context, state) => const TenantPreferencesPage(),
+    ),
+    GoRoute(
+      path: '/landlord-dashboard',
+      name: 'landlord-dashboard',
+      builder: (context, state) => const LandlordDashboardPage(),
+    ),
+    GoRoute(
+      path: '/property-matches',
+      name: 'property-matches',
+      builder: (context, state) => const PropertyMatchesPage(),
+    ),
+    GoRoute(
+      path: '/landlord/tenant-matches/:accommodationId',
+      name: 'tenant-matches',
+      builder: (context, state) => TenantMatchesPage(
+        accommodationId: int.parse(state.pathParameters['accommodationId']!),
+      ),
     ),
   ],
 );

@@ -1,8 +1,6 @@
 node_modules
 dist
 .DS_Store
-server/public
-vite.config.ts.*
 *.tar.gz
 
 # Flutter/Dart/Pub related
@@ -15,3 +13,8 @@ build/
 android/app/debug
 android/app/profile
 android/app/release
+# Uploaded listing images
+uploads/
+
+# Local secrets
+.env

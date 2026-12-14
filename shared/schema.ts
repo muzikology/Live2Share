@@ -10,7 +10,7 @@ export const users = pgTable("users", {
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
   phone: text("phone"),
-  userType: text("user_type").notNull(), // 'tenant', 'landlord', 'both'
+  userType: text("user_type").notNull(), // 'tenant', 'landlord', 'agent', 'admin', 'both'
   
   // Student/Tenant specific fields
   university: text("university"),
@@ -49,6 +49,26 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// Password reset tokens
+export const passwordResets = pgTable("password_resets", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  used: boolean("used").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Email verification codes
+export const emailVerifications = pgTable("email_verifications", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  used: boolean("used").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const accommodations = pgTable("accommodations", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
@@ -61,11 +81,18 @@ export const accommodations = pgTable("accommodations", {
   latitude: decimal("latitude", { precision: 10, scale: 7 }),
   longitude: decimal("longitude", { precision: 10, scale: 7 }),
   
-  // Pricing
+  // Pricing & listing lifecycle
   monthlyRent: decimal("monthly_rent", { precision: 10, scale: 2 }).notNull(),
   deposit: decimal("deposit", { precision: 10, scale: 2 }),
   utilitiesIncluded: boolean("utilities_included").default(false),
   utilitiesCost: decimal("utilities_cost", { precision: 10, scale: 2 }),
+  availableFrom: timestamp("available_from"),
+  leaseDuration: integer("lease_duration"),
+  listingStatus: text("listing_status").default("DRAFT").notNull(),
+  status: text("status").default("ACTIVE").notNull(),
+  sourceType: text("source_type").default("LANDLORD").notNull(),
+  sourceOwnerId: integer("source_owner_id"),
+  sourceExternalId: text("source_external_id"),
   
   // Property details
   accommodationType: text("accommodation_type").notNull(), // house, apartment, flat, commune, backyard_room, student_res
@@ -111,6 +138,25 @@ export const accommodations = pgTable("accommodations", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const tenantProfiles = pgTable("tenant_profiles", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  monthlyBudget: decimal("monthly_budget", { precision: 10, scale: 2 }),
+  preferredCity: text("preferred_city"),
+  preferredSuburbs: text("preferred_suburbs").array().default([]),
+  minBedrooms: integer("min_bedrooms").default(1),
+  maxBedrooms: integer("max_bedrooms").default(3),
+  employmentStatus: text("employment_status"),
+  moveInDate: timestamp("move_in_date"),
+  pets: boolean("pets").default(false),
+  furnishedRequired: boolean("furnished_required").default(false),
+  hasCar: boolean("has_car").default(false),
+  needsParking: boolean("needs_parking").default(false),
+  fibreRequired: boolean("fibre_required").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const roommates = pgTable("roommates", {
   id: serial("id").primaryKey(),
   accommodationId: integer("accommodation_id").references(() => accommodations.id).notNull(),
@@ -139,7 +185,7 @@ export const applications = pgTable("applications", {
 // Roommate matching and requests
 export const roommateRequests = pgTable("roommate_requests", {
   id: serial("id").primaryKey(),
-  accommodationId: integer("accommodation_id").references(() => accommodations.id).notNull(),
+  accommodationId: integer("accommodation_id").references(() => accommodations.id),
   requesterId: integer("requester_id").references(() => users.id).notNull(),
   targetUserId: integer("target_user_id").references(() => users.id).notNull(),
   message: text("message"),
@@ -224,6 +270,14 @@ export const insertAccommodationSchema = createInsertSchema(accommodations).omit
   createdAt: true,
   updatedAt: true,
   viewCount: true,
+  status: true,
+  listingStatus: true,
+});
+
+export const insertTenantProfileSchema = createInsertSchema(tenantProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export const insertRoommateSchema = createInsertSchema(roommates).omit({
@@ -275,6 +329,9 @@ export type User = typeof users.$inferSelect;
 
 export type InsertAccommodation = z.infer<typeof insertAccommodationSchema>;
 export type Accommodation = typeof accommodations.$inferSelect;
+
+export type InsertTenantProfile = z.infer<typeof insertTenantProfileSchema>;
+export type TenantProfile = typeof tenantProfiles.$inferSelect;
 
 export type InsertRoommate = z.infer<typeof insertRoommateSchema>;
 export type Roommate = typeof roommates.$inferSelect;

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:student_share/core/services/api_service.dart';
 import 'package:intl/intl.dart';
+import 'package:live2share/core/services/api_service.dart';
+import 'package:live2share/core/services/dio_api_service.dart' hide ApiService;
+import 'package:live2share/core/services/auth_service.dart';
 
 class ApplicationFormWidget extends ConsumerStatefulWidget {
   final int accommodationId;
@@ -24,7 +26,6 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
   final _messageController = TextEditingController();
   DateTime? _selectedMoveInDate;
   String? _selectedBudgetRange;
-  bool _isSubmitting = false;
 
   final List<String> _budgetRanges = [
     'R2000-R4000',
@@ -183,6 +184,12 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 24),
+                // Submit
+                ElevatedButton(
+                  onPressed: _submitApplication,
+                  child: const Text('Submit Application'),
+                ),
               ],
             ),
           ),
@@ -191,81 +198,47 @@ class _ApplicationFormWidgetState extends ConsumerState<ApplicationFormWidget> {
     );
   }
 
-  Widget _buildSubmitButton() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.2),
-            spreadRadius: 1,
-            blurRadius: 5,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        child: SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _isSubmitting ? null : _submitApplication,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-            ),
-            child: _isSubmitting
-                ? const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      SizedBox(width: 12),
-                      Text('Submitting...'),
-                    ],
-                  )
-                : const Text('Submit Application'),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _submitApplication() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _isSubmitting = true;
-    });
+    setState(() {});
 
     try {
+      // Get current user id from AuthService (SharedPreferences)
+      final apiServiceDio = ref.read(apiServiceProvider);
+      final authService = AuthService(apiServiceDio.dio);
+      final currentUser = await authService.getCurrentUser();
+      if (currentUser == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please log in to apply')));
+        return;
+      }
+
+      final applicantId = currentUser['id'] as int?;
+      if (applicantId == null) {
+        throw Exception('Invalid current user');
+      }
+
+      final moveIn = _selectedMoveInDate!.toIso8601String();
+      final budget = _selectedBudgetRange!;
+      final message = _messageController.text.trim();
+
+      // Use ApiService (http) to create application
       await ApiService.createApplication(
         accommodationId: widget.accommodationId,
-        applicantId: 1, // TODO: Use actual logged-in user ID
-        message: _messageController.text.trim(),
-        preferredMoveInDate: _selectedMoveInDate!,
-        budgetRange: _selectedBudgetRange!,
+        applicantId: applicantId,
+        message: message,
+        preferredMoveInDate: DateTime.parse(moveIn),
+        budgetRange: budget,
       );
 
       widget.onSuccess();
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Application submitted')));
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to submit application: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to submit: ${e.toString()}')));
       }
     }
   }

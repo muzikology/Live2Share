@@ -1,4 +1,4 @@
-import 'package:student_share/core/models/student_user.dart';
+import 'package:live2share/core/models/student_user.dart';
 
 class Application {
   final int id;

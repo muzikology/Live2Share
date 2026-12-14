@@ -47,6 +47,7 @@ dependencies:
   # Location Services
   geolocator: ^10.1.0
   geocoding: ^2.1.1
+  google_places_flutter: ^2.0.9
   
   # Utilities
   uuid: ^4.2.1
@@ -55,8 +56,23 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
   flutter_lints: ^3.0.0
   build_runner: ^2.4.7
+  flutter_launcher_icons: ^0.13.1
 
 flutter:
   uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "generated-icon.png"
+  adaptive_icon_background: "#ffffff"
+  adaptive_icon_foreground: "generated-icon.png"
+  web:
+    generate: true
+    image_path: "generated-icon.png"
+    background_color: "#ffffff"
+    theme_color: "#2196f3"

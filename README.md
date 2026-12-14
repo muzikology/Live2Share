@@ -1,14 +1,15 @@
-# StudentShare - Flutter Mobile App
+# Live2Share - Property and Roommate Marketplace
 
-A cross-platform mobile application for South African students seeking shared accommodation outside university residences.
+A South African property and shared-living marketplace for finding a place, a room, or compatible people to share with. The initial launch remains focused on Johannesburg students and young professionals.
 
 ## Features
 
-- **Accommodation Search**: Filter by location, university, accommodation type, and budget
-- **Roommate Profiles**: View current residents with student details and lifestyle preferences  
+- **Property Search**: Filter rooms, shared homes, and entire properties by location and budget
+- **Roommate Matching**: Compare transparent lifestyle compatibility scores
 - **Rent Split Calculator**: Calculate shared costs and individual payments
 - **Application System**: Students can apply with move-in dates and budget preferences
-- **Student-Specific Types**: Houses, communes, apartments, and backyard rooms
+- **Landlord Tools**: Publish listings and review matching tenants
+- **Trust Foundations**: Verification indicators, private messaging, and limited public profile data
 
 ## Technology Stack
 
@@ -17,7 +18,8 @@ A cross-platform mobile application for South African students seeking shared ac
 - **Navigation**: GoRouter
 - **HTTP Client**: Dio
 - **UI**: Material Design 3
-- **Backend**: Express.js API (existing)
+- **Backend**: Express.js + TypeScript
+- **Database**: PostgreSQL via Drizzle ORM (Neon-compatible)
 
 ## Project Structure
 
@@ -64,13 +66,16 @@ The app connects to the existing Express.js backend API:
 - `GET /api/accommodations` - List accommodations with filters
 - `GET /api/accommodations/:id` - Get accommodation details
 - `GET /api/accommodations/:id/roommates` - Get current roommates
-- `POST /api/applications` - Submit accommodation application
+
+### Email / SMTP configuration
+
+- To enable password reset emails configure the following environment variables (see `.env.example`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` and `FRONTEND_URL`.
+- When SMTP is configured the server will send real reset emails; otherwise a reset token is returned in the API response for development.
 
 ## Target Users
-
-- South African university students seeking shared accommodation
-- Property owners and landlords targeting student tenants
-- Students looking for compatible roommates and cost-sharing arrangements
+- Students and young professionals looking for rentals or shared homes
+- People looking for compatible roommates before or after finding a property
+- Property owners and landlords advertising rooms or properties
 
 ## Platform Support
 

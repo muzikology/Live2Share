@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
@@ -38,8 +39,12 @@ class AuthService {
         },
       );
 
-      final token = response.data['token'];
-      final user = response.data['user'];
+      final token = response.data['token'] as String?;
+      final user = response.data['user'] as Map<String, dynamic>?;
+
+      if (token == null || user == null) {
+        throw Exception('Server returned incomplete response data');
+      }
 
       await _saveAuthData(token, user);
       
@@ -62,8 +67,12 @@ class AuthService {
         },
       );
 
-      final token = response.data['token'];
-      final user = response.data['user'];
+      final token = response.data['token'] as String?;
+      final user = response.data['user'] as Map<String, dynamic>?;
+
+      if (token == null || user == null) {
+        throw Exception('Server returned incomplete response data');
+      }
 
       await _saveAuthData(token, user);
       
@@ -73,10 +82,53 @@ class AuthService {
     }
   }
 
+  Future<void> requestPasswordReset({required String email}) async {
+    try {
+      await _dio.post(
+        '/auth/forgot-password',
+        data: {'email': email},
+      );
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<void> resetPassword({required String token, required String newPassword}) async {
+    try {
+      await _dio.post(
+        '/auth/reset-password',
+        data: {'token': token, 'newPassword': newPassword},
+      );
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Requests a new email verification code be sent to the signed-in user's email.
+  /// Returns the response data (may include a `code` field in non-production environments).
+  Future<Map<String, dynamic>> sendVerificationEmail() async {
+    try {
+      final response = await _dio.post('/auth/send-verification-email');
+      return response.data is Map<String, dynamic> ? response.data : <String, dynamic>{};
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Verifies the signed-in user's email using the code sent via [sendVerificationEmail].
+  Future<void> verifyEmail({required String code}) async {
+    try {
+      await _dio.post('/auth/verify-email', data: {'code': code});
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
+    _dio.options.headers.remove('Authorization');
   }
 
   Future<String?> getToken() async {
@@ -114,20 +166,40 @@ class AuthService {
   }
 
   Future<void> _saveAuthData(String token, Map<String, dynamic> user) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
-    await prefs.setString(_userKey, json.encode(user));
-    
-    // Set token in Dio headers for future requests
-    _dio.options.headers['Authorization'] = 'Bearer $token';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenKey, token);
+      await prefs.setString(_userKey, json.encode(user));
+      
+      // Set token in Dio headers for future requests
+      _dio.options.headers['Authorization'] = 'Bearer $token';
+    } catch (e) {
+      debugPrint('Error saving auth data: $e');
+      rethrow;
+    }
   }
 
   String _handleError(DioException e) {
     if (e.response != null) {
-      final message = e.response?.data['message'];
-      return message ?? 'An error occurred';
+      try {
+        final data = e.response?.data;
+        if (data is Map<String, dynamic>) {
+          final message = data['message'] ?? data['error'] ?? 'An error occurred';
+          return message;
+        } else if (data is String) {
+          return data;
+        } else {
+          return 'Server error: ${e.response?.statusCode}';
+        }
+      } catch (_) {
+        return 'Failed to load response data: ${e.response?.statusCode}';
+      }
+    } else if (e.type == DioExceptionType.connectionTimeout) {
+      return 'Connection timeout. Please check your internet connection.';
+    } else if (e.type == DioExceptionType.receiveTimeout) {
+      return 'Request timeout. Please try again.';
     } else {
-      return 'Network error. Please check your connection.';
+      return 'Network error: ${e.message}';
     }
   }
 }

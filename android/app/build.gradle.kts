@@ -20,8 +20,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.student_share"
+        // ApplicationId: replace with your production package id when releasing
+        applicationId = "za.co.live2share.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -32,9 +32,9 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+                // Configure a release signingConfig before publishing.
+                // For local testing we use debug signing. Replace with your keystore config.
+                signingConfig = signingConfigs.getByName("debug")
         }
     }
 }

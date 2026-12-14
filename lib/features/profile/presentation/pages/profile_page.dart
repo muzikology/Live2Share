@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:student_share/core/models/models.dart';
-import 'package:student_share/core/services/dio_api_service.dart';
-import 'package:student_share/core/services/auth_service.dart';
+import 'package:live2share/core/models/models.dart';
+import 'package:live2share/core/services/dio_api_service.dart';
+import 'package:live2share/core/services/auth_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
@@ -33,14 +33,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     try {
       final apiService = ref.read(apiServiceProvider);
       final authService = AuthService(apiService.dio);
-      
+
       final userData = await authService.getCurrentUserFromApi();
-      
+      if (!mounted) return;
+
       setState(() {
         _user = User.fromJson(userData);
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
@@ -71,11 +73,208 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       final apiService = ref.read(apiServiceProvider);
       final authService = AuthService(apiService.dio);
       await authService.logout();
-      
+
       if (mounted) {
         context.go('/login');
       }
     }
+  }
+
+  Future<void> _editRoommatePreferences(User user) async {
+    final traits = {...?user.lifestyle};
+    final options = {'Quiet', 'Social', 'Outgoing', ...traits};
+    var routine = user.sleepSchedule ?? '';
+    final routines = {
+      '': 'Not specified',
+      'early': 'Early riser',
+      'normal': 'Flexible',
+      'late': 'Night owl',
+      if (routine.isNotEmpty && !['early', 'normal', 'late'].contains(routine))
+        routine: routine,
+    };
+    var cleanliness = (user.cleanlinessLevel ?? 0).clamp(0, 10);
+    final updates = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Roommate preferences'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  'Optional. These choices help compare living preferences.'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final option in options)
+                    FilterChip(
+                      label: Text(option),
+                      selected: traits.contains(option),
+                      onSelected: (selected) => update(() {
+                        if (selected) {
+                          traits.add(option);
+                        } else {
+                          traits.remove(option);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: routine,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Daily routine'),
+                items: [
+                  for (final entry in routines.entries)
+                    DropdownMenuItem(
+                        value: entry.key, child: Text(entry.value)),
+                ],
+                onChanged: (value) => routine = value ?? '',
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: cleanliness,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Cleanliness'),
+                items: [
+                  const DropdownMenuItem(
+                      value: 0, child: Text('Not specified')),
+                  for (var level = 1; level <= 10; level++)
+                    DropdownMenuItem(value: level, child: Text('$level / 10')),
+                ],
+                onChanged: (value) => cleanliness = value ?? 0,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, {
+                'lifestyle': traits.toList(),
+                'sleepSchedule': routine.isEmpty ? null : routine,
+                'cleanlinessLevel': cleanliness == 0 ? null : cleanliness,
+              }),
+              child: const Text('Save preferences'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || updates == null) return;
+    try {
+      await ref.read(apiServiceProvider).put('/users/me', data: updates);
+      if (mounted) await _loadProfile();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save roommate preferences: $e')),
+      );
+    }
+  }
+
+  Future<void> _startEmailVerification() async {
+    final apiService = ref.read(apiServiceProvider);
+    final authService = AuthService(apiService.dio);
+
+    try {
+      final result = await authService.sendVerificationEmail();
+      if (!mounted) return;
+
+      final devCode = result['code']?.toString();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(
+                result['message']?.toString() ?? 'Verification code sent')),
+      );
+      await _showVerifyCodeDialog(authService, devCode: devCode);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  Future<void> _showVerifyCodeDialog(AuthService authService,
+      {String? devCode}) async {
+    final codeController = TextEditingController(text: devCode ?? '');
+    String? dialogError;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text('Verify your email'),
+              scrollable: true,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                      'Enter the 6-digit code we sent to your email address.'),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: codeController,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(
+                      labelText: 'Verification code',
+                      counterText: '',
+                    ),
+                  ),
+                  if (dialogError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(dialogError!,
+                        style: const TextStyle(color: Colors.red)),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final code = codeController.text.trim();
+                    if (code.isEmpty) {
+                      setDialogState(() =>
+                          dialogError = 'Please enter the verification code');
+                      return;
+                    }
+                    try {
+                      await authService.verifyEmail(code: code);
+                      if (dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop();
+                      }
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                              content: Text('Email verified successfully')),
+                        );
+                        await _loadProfile();
+                      }
+                    } catch (e) {
+                      if (dialogContext.mounted) {
+                        setDialogState(() => dialogError = e.toString());
+                      }
+                    }
+                  },
+                  child: const Text('Verify'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -115,89 +314,107 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       );
     }
 
+    final user = _user!;
+    final isTenant = user.userType == 'tenant';
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 200,
-            pinned: true,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Theme.of(context).primaryColor,
-                      Theme.of(context).primaryColor.withOpacity(0.7),
-                    ],
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(height: 40),
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundImage: _user!.profileImage != null
-                          ? CachedNetworkImageProvider(_user!.profileImage!)
-                          : null,
-                      child: _user!.profileImage == null
-                          ? Text(
-                              _user!.firstName[0],
-                              style: const TextStyle(fontSize: 40),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _user!.fullName,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        if (_user!.isVerified) ...[
-                          const SizedBox(width: 8),
-                          const Icon(Icons.verified, color: Colors.white),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _user!.userType == 'landlord' ? 'Landlord' : 'Tenant',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.edit),
-                onPressed: () {
-                  // Navigate to edit profile
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Edit profile feature coming soon')),
-                  );
-                },
-              ),
-            ],
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+      appBar: AppBar(title: const Text('My profile')),
+      body: RefreshIndicator(
+        onRefresh: _loadProfile,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 720),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Contact Information
+                  Card(
+                    color: colors.primaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Column(
+                          children: [
+                            CircleAvatar(
+                              radius: 36,
+                              foregroundImage:
+                                  user.profileImage?.isNotEmpty == true
+                                      ? CachedNetworkImageProvider(
+                                          user.profileImage!)
+                                      : null,
+                              child: Text(
+                                user.firstName.isEmpty
+                                    ? '?'
+                                    : user.firstName.characters.first
+                                        .toUpperCase(),
+                                style:
+                                    Theme.of(context).textTheme.headlineSmall,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              user.fullName.trim(),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(
+                                    color: colors.onPrimaryContainer,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                            Text(
+                              isTenant ? 'Tenant' : 'Landlord',
+                              style:
+                                  TextStyle(color: colors.onPrimaryContainer),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (isTenant) ...[
+                    const SizedBox(height: 24),
+                    _buildSectionTitle('Find your next home'),
+                    Card(
+                      child: Column(
+                        children: [
+                          _shortcut(
+                              Icons.people_outline,
+                              'Find a roommate',
+                              'Discover people with compatible housing preferences',
+                              '/roommates'),
+                          _shortcut(
+                              Icons.inbox_outlined,
+                              'Roommate requests',
+                              'Manage sent and received requests',
+                              '/roommate-requests'),
+                          _shortcut(
+                              Icons.tune,
+                              'My preferences',
+                              'Update your budget, areas and move-in date',
+                              '/tenant-preferences'),
+                          ListTile(
+                            leading: const Icon(Icons.nightlight_outlined),
+                            title: const Text('Roommate preferences'),
+                            subtitle: const Text(
+                                'Set your lifestyle, routine and cleanliness'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => _editRoommatePreferences(user),
+                          ),
+                          _shortcut(
+                              Icons.home_work_outlined,
+                              'Property matches',
+                              'Browse homes based on your preferences',
+                              '/property-matches'),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
                   _buildSectionTitle('Contact Information'),
                   Card(
                     child: Column(
@@ -207,17 +424,35 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           title: const Text('Email'),
                           subtitle: Text(_user!.email),
                           trailing: _user!.isEmailVerified
-                              ? const Icon(Icons.verified, color: Colors.green)
-                              : const Chip(label: Text('Not Verified')),
+                              ? const Tooltip(
+                                  message: 'Email verified',
+                                  child: Icon(Icons.verified_outlined),
+                                )
+                              : null,
                         ),
+                        if (!_user!.isEmailVerified)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                  16, 0, 16, 8),
+                              child: OutlinedButton(
+                                onPressed: _startEmailVerification,
+                                child: const Text('Verify email'),
+                              ),
+                            ),
+                          ),
                         if (_user!.phone != null)
                           ListTile(
                             leading: const Icon(Icons.phone),
                             title: const Text('Phone'),
-                            subtitle: Text(_user!.phone!),
+                            subtitle: Text(_user!.isPhoneVerified
+                                ? _user!.phone!
+                                : '${_user!.phone!}\nNot verified'),
                             trailing: _user!.isPhoneVerified
-                                ? const Icon(Icons.verified, color: Colors.green)
-                                : const Chip(label: Text('Not Verified')),
+                                ? const Icon(Icons.verified,
+                                    color: Colors.green)
+                                : null,
                           ),
                       ],
                     ),
@@ -225,18 +460,21 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   const SizedBox(height: 24),
 
                   // Student Information (if tenant)
-                  if (_user!.userType == 'tenant') ...[
+                  if (isTenant &&
+                      (user.university?.isNotEmpty == true ||
+                          user.studyField?.isNotEmpty == true ||
+                          user.yearOfStudy != null)) ...[
                     _buildSectionTitle('Student Information'),
                     Card(
                       child: Column(
                         children: [
-                          if (_user!.university != null)
+                          if (user.university?.isNotEmpty == true)
                             ListTile(
                               leading: const Icon(Icons.school),
                               title: const Text('University'),
                               subtitle: Text(_user!.university!),
                             ),
-                          if (_user!.studyField != null)
+                          if (user.studyField?.isNotEmpty == true)
                             ListTile(
                               leading: const Icon(Icons.menu_book),
                               title: const Text('Field of Study'),
@@ -267,7 +505,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ],
 
                   // Lifestyle (if tenant)
-                  if (_user!.userType == 'tenant' && _user!.lifestyle != null && _user!.lifestyle!.isNotEmpty) ...[
+                  if (_user!.userType == 'tenant' &&
+                      _user!.lifestyle != null &&
+                      _user!.lifestyle!.isNotEmpty) ...[
                     _buildSectionTitle('Lifestyle'),
                     Card(
                       child: Padding(
@@ -309,7 +549,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ],
 
                   // Preferences
-                  if (_user!.preferences != null && _user!.preferences!.isNotEmpty) ...[
+                  if (_user!.preferences != null &&
+                      _user!.preferences!.isNotEmpty) ...[
                     _buildSectionTitle('Preferences'),
                     Card(
                       child: Padding(
@@ -330,8 +571,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ],
 
                   // Compatibility Scores (if tenant)
-                  if (_user!.userType == 'tenant') ...[
-                    _buildSectionTitle('My Scores'),
+                  if (isTenant &&
+                      (user.cleanlinessLevel != null ||
+                          user.noiseLevel != null)) ...[
+                    _buildSectionTitle('Living preferences'),
                     Card(
                       child: Column(
                         children: [
@@ -353,46 +596,57 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     const SizedBox(height: 24),
                   ],
 
+                  if (!isTenant) ...[
+                    _buildSectionTitle('Manage your properties'),
+                    Card(
+                      child: Column(
+                        children: [
+                          _shortcut(
+                              Icons.dashboard_outlined,
+                              'Landlord dashboard',
+                              'View listings and manage enquiries',
+                              '/landlord-dashboard'),
+                          _shortcut(
+                              Icons.add_home_outlined,
+                              'Add a property',
+                              'Create a new rental listing',
+                              '/list-accommodation'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+
                   // Account Actions
                   _buildSectionTitle('Account'),
                   Card(
                     child: Column(
                       children: [
                         ListTile(
-                          leading: const Icon(Icons.settings),
-                          title: const Text('Settings'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Settings feature coming soon')),
-                            );
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.help),
-                          title: const Text('Help & Support'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Support feature coming soon')),
-                            );
-                          },
-                        ),
-                        ListTile(
                           leading: const Icon(Icons.logout, color: Colors.red),
-                          title: const Text('Logout', style: TextStyle(color: Colors.red)),
+                          title: const Text('Logout',
+                              style: TextStyle(color: Colors.red)),
                           onTap: _logout,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 40),
                 ],
               ),
             ),
           ),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _shortcut(IconData icon, String title, String subtitle, String path) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => context.push(path),
     );
   }
 
