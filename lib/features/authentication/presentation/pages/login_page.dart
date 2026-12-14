@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/services/auth_service.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
+import 'package:live2share/core/theme/app_theme.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -76,9 +77,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 children: [
                   // Logo or App Name
                   Icon(
-                    Icons.home_work,
-                    size: 80,
-                    color: Theme.of(context).primaryColor,
+                    Icons.home_work_rounded,
+                    size: 64,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -92,7 +93,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   Text(
                     'Find your perfect accommodation',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.grey[600],
+                          color: Theme.of(context).textTheme.bodySmall?.color,
                         ),
                     textAlign: TextAlign.center,
                   ),
@@ -104,13 +105,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       padding: const EdgeInsets.all(12),
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
-                        color: Colors.red[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red[300]!),
+                        color: AppTheme.errorColor.withValues(alpha: 0.07),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: AppTheme.errorColor.withValues(alpha: 0.3)),
                       ),
                       child: Text(
                         _errorMessage!,
-                        style: TextStyle(color: Colors.red[900]),
+                        style: const TextStyle(color: AppTheme.errorColor),
                       ),
                     ),
 

@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/dio_api_service.dart';
+import '../../../../core/widgets/action_feedback.dart';
 import 'roommate_profile_page.dart';
 
 class RoommateMatch {
@@ -164,7 +165,10 @@ class _RoommateMatchesPageState extends ConsumerState<RoommateMatchesPage> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const ActionProgress(
+        message: 'Finding compatible people',
+        detail: 'Comparing the preferences you and others have shared.',
+      );
     }
 
     if (_error != null) {

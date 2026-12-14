@@ -116,6 +116,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('92% preference match'), findsOneWidget);
+    expect(find.text('Budget (25% weight): 80%'), findsNothing);
+    await tester.ensureVisible(find.text('How this was calculated'));
+    await tester.tap(find.text('How this was calculated'));
+    await tester.pumpAndSettle();
     expect(find.text('Budget (25% weight): 80%'), findsOneWidget);
     expect(
         find.text('Daily routine (10% weight): Not compared'), findsOneWidget);

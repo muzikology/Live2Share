@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/services/dio_api_service.dart';
 import '../../../../core/services/listings_api.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class RoommateProfilePage extends ConsumerStatefulWidget {
   const RoommateProfilePage({super.key, required this.userId});
@@ -235,7 +236,7 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
                                       dense: true,
                                       contentPadding: EdgeInsets.zero,
                                       leading: const Icon(Icons.check_circle,
-                                          color: Colors.green),
+                                          color: AppTheme.successColor),
                                       title: Text(reason),
                                     ),
                                   for (final concern in _concerns)
@@ -243,7 +244,7 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
                                       dense: true,
                                       contentPadding: EdgeInsets.zero,
                                       leading: const Icon(Icons.warning_amber,
-                                          color: Colors.orange),
+                                          color: AppTheme.warningColor),
                                       title: Text(concern),
                                     ),
                                   if (_missing.isNotEmpty)
@@ -254,14 +255,26 @@ class _RoommateProfilePageState extends ConsumerState<RoommateProfilePage> {
                                         style: theme.textTheme.bodySmall,
                                       ),
                                     ),
-                                  for (final factor in _factors)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: Text(
-                                        '${_factorLabels[factor['key']] ?? factor['key']} '
-                                        '(${factor['weight']}% weight): '
-                                        '${factor['score'] == null ? 'Not compared' : "${factor['score']}%"}',
-                                      ),
+                                  if (_factors.isNotEmpty)
+                                    ExpansionTile(
+                                      title: Text('How this was calculated',
+                                          style: theme.textTheme.titleMedium),
+                                      childrenPadding:
+                                          const EdgeInsets.only(bottom: 8),
+                                      expandedCrossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        for (final factor in _factors)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(bottom: 8),
+                                            child: Text(
+                                              '${_factorLabels[factor['key']] ?? factor['key']} '
+                                              '(${factor['weight']}% weight): '
+                                              '${factor['score'] == null ? 'Not compared' : "${factor['score']}%"}',
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                 ],
                               ),
