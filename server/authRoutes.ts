@@ -8,6 +8,7 @@ import { eq, or, and, gt } from "drizzle-orm";
 import { generateToken, authenticateToken, type AuthRequest } from "./auth";
 import jwt from "jsonwebtoken";
 import { sendEmail } from "./email/service";
+import { optionalPhoneSchema } from "./phone";
 import crypto from "crypto";
 import { passwordResets, emailVerifications } from "@shared/schema";
 
@@ -20,7 +21,7 @@ const registerSchema = z.object({
   password: z.string().min(8),
   firstName: z.string().min(1),
   lastName: z.string().min(1),
-  phone: z.string().optional().nullable(),
+  phone: optionalPhoneSchema,
   userType: z.enum(["tenant", "landlord"]),
   university: z.string().optional().nullable(),
   studyField: z.string().optional().nullable(),

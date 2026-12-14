@@ -5,13 +5,14 @@ import { users, tenantProfiles } from "@shared/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { authenticateToken, type AuthRequest } from "./auth";
 import { publicProfile } from "./publicProfile";
+import { optionalPhoneSchema } from "./phone";
 
 const router = Router();
 
 const updateProfileSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
-  phone: z.string().optional(),
+  phone: optionalPhoneSchema,
   bio: z.string().max(500).optional(),
   dateOfBirth: z.string().optional(),
   gender: z.string().optional(),
@@ -126,9 +127,17 @@ router.put("/me", authenticateToken, async (req: AuthRequest, res) => {
       ...updates,
       dateOfBirth: updates.dateOfBirth ? new Date(updates.dateOfBirth) : undefined,
     };
-    
+
+    // A different number is unverified until it is verified again. Verification itself is only ever
+    // set by the server (no client field can do it), and is never proof of identity.
+    const phoneReset: { isPhoneVerified?: boolean } = {};
+    if (updates.phone !== undefined) {
+      const [current] = await db.select({ phone: users.phone }).from(users).where(eq(users.id, req.userId!)).limit(1);
+      if (current && current.phone !== updates.phone) phoneReset.isPhoneVerified = false;
+    }
+
     const [updatedUser] = await db.update(users)
-      .set({ ...parsedUpdates, updatedAt: new Date() })
+      .set({ ...parsedUpdates, ...phoneReset, updatedAt: new Date() })
       .where(eq(users.id, req.userId!))
       .returning();
 

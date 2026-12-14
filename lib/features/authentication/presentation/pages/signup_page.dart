@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:live2share/core/services/auth_service.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
+import 'package:live2share/core/utils/phone_validator.dart';
 
 class SignupPage extends ConsumerStatefulWidget {
   const SignupPage({super.key});
@@ -276,6 +277,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
                   ),
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.next,
+                  validator: validateOptionalPhone,
                 ),
                 const SizedBox(height: 16),
 

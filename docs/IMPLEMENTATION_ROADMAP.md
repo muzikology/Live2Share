@@ -23,6 +23,7 @@ Status values: Not started, In progress, Implemented, Tested, Blocked. "Tested" 
 | 16 | Phase 12 E2E scenarios A-D | L | all above | Not started |
 | 17 | Phase 13/14 deployment docs, analytics, pilot checklist | M | hosting decision | Blocked (decision) |
 | 18 | Phase 11 monetisation entitlement model (design only) | S | - | Not started |
+| 20 | Optional private phone number; SMS/OTP deferred | S | SMS decision (defer) | Tested (backend integration + Dart unit test): E.164 normalisation, optional at registration, never in the public profile, `isPhoneVerified` server-controlled and reset when the number changes, `SmsProvider` seam with SMS disabled. Not done by decision: any SMS provider and the OTP flow. See docs/PHONE_VERIFICATION_DESIGN.md |
 | 19 | Email (Resend + provider abstraction), notifications, consent, suppression, webhooks | M | hosting/email decisions | Partly done: provider interface (console/Resend/SMTP/Graph), HTML+text templates, idempotent sending, preferences and unsubscribe, bounce/complaint suppression, signed webhook, auth flows moved onto it, application/roommate/enquiry notifications (integration tested with fake providers only). Not done: real Resend account/domain, login-alert and viewing-request emails (no feature), marketing campaigns. See docs/EMAIL_SETUP.md |
 
 ## Phase 1a checklist (Tested: `npm run test:integration:privacy` passed against a live local Postgres; `tsc` and `flutter test` pass)
