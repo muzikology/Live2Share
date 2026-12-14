@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:live2share/core/navigation/main_shell.dart';
 import 'package:live2share/core/theme/app_theme.dart';
 import 'package:live2share/features/accommodations/presentation/pages/accommodations_page.dart';
 import 'package:live2share/features/accommodations/presentation/pages/add_accommodation_page.dart';
@@ -66,10 +67,38 @@ final _router = GoRouter(
   refreshListenable: TokenStore.instance,
   redirect: _authRedirect,
   routes: [
-    GoRoute(
-      path: '/',
-      name: 'home',
-      builder: (context, state) => const HomePage(),
+    ShellRoute(
+      builder: (context, state, child) => MainShell(child: child),
+      routes: [
+        GoRoute(
+          path: '/',
+          name: 'home',
+          builder: (context, state) => const HomePage(),
+        ),
+        GoRoute(
+          path: '/accommodations',
+          name: 'accommodations',
+          builder: (context, state) => AccommodationsPage(
+            key: ValueKey(state.uri.toString()),
+            roomsOnly: state.uri.queryParameters['rooms'] == 'true',
+          ),
+        ),
+        GoRoute(
+          path: '/roommates',
+          name: 'roommates',
+          builder: (context, state) => const RoommateMatchesPage(),
+        ),
+        GoRoute(
+          path: '/messages',
+          name: 'messages',
+          builder: (context, state) => const MessagesPage(),
+        ),
+        GoRoute(
+          path: '/profile',
+          name: 'profile',
+          builder: (context, state) => const ProfilePage(),
+        ),
+      ],
     ),
     GoRoute(
       path: '/login',
@@ -87,13 +116,6 @@ final _router = GoRouter(
       builder: (context, state) => const SignupPage(),
     ),
     GoRoute(
-      path: '/accommodations',
-      name: 'accommodations',
-      builder: (context, state) => AccommodationsPage(
-        roomsOnly: state.uri.queryParameters['rooms'] == 'true',
-      ),
-    ),
-    GoRoute(
       path: '/accommodation/:id',
       name: 'accommodation-details',
       builder: (context, state) => PropertyDetailsPage(
@@ -101,21 +123,11 @@ final _router = GoRouter(
       ),
     ),
     GoRoute(
-      path: '/messages',
-      name: 'messages',
-      builder: (context, state) => const MessagesPage(),
-    ),
-    GoRoute(
       path: '/messages/conversation/:userId',
       name: 'chat',
       builder: (context, state) => ChatPage(
         otherUserId: int.parse(state.pathParameters['userId']!),
       ),
-    ),
-    GoRoute(
-      path: '/profile',
-      name: 'profile',
-      builder: (context, state) => const ProfilePage(),
     ),
     GoRoute(
       path: '/list-accommodation',
@@ -131,11 +143,6 @@ final _router = GoRouter(
       path: '/applications',
       name: 'applications',
       builder: (context, state) => const ApplicationsPage(),
-    ),
-    GoRoute(
-      path: '/roommates',
-      name: 'roommates',
-      builder: (context, state) => const RoommateMatchesPage(),
     ),
     GoRoute(
       path: '/roommate-requests',
