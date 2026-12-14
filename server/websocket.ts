@@ -2,9 +2,18 @@ import { Server as SocketServer, type Socket } from "socket.io";
 import { Server as HTTPServer } from "http";
 import jwt from "jsonwebtoken";
 import { db } from "./db";
-import { messages } from "@shared/schema";
+import { messages, users } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
+import { z } from "zod";
 import { JWT_SECRET } from "./auth";
+import { canMessage } from "./messagingPolicy";
+import { isBlockedEitherWay } from "./moderationRoutes";
+
+const sendMessageSchema = z.object({
+  receiverId: z.number().int().positive(),
+  content: z.string().trim().min(1).max(5000),
+  accommodationId: z.number().int().positive().optional(),
+});
 
 interface AuthenticatedSocket extends Socket {
   userId?: number;
@@ -20,21 +29,29 @@ export function setupWebSocket(server: HTTPServer) {
   });
 
   // Authentication middleware
-  io.use((socket: any, next) => {
+  io.use(async (socket: any, next) => {
     const token = socket.handshake.auth.token;
     
     if (!token) {
       return next(new Error("Authentication required"));
     }
 
+    let decoded: { userId: number; userType: string };
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; userType: string };
-      socket.userId = decoded.userId;
-      socket.userType = decoded.userType;
-      next();
+      decoded = jwt.verify(token, JWT_SECRET) as { userId: number; userType: string };
     } catch (error) {
-      next(new Error("Invalid token"));
+      return next(new Error("Invalid token"));
     }
+
+    try {
+      const [user] = await db.select({ isSuspended: users.isSuspended }).from(users).where(eq(users.id, decoded.userId)).limit(1);
+      if (!user || user.isSuspended) return next(new Error("Invalid token"));
+    } catch (error) {
+      return next(new Error("Authentication failed"));
+    }
+    socket.userId = decoded.userId;
+    socket.userType = decoded.userType;
+    next();
   });
 
   // Track online users
@@ -43,25 +60,28 @@ export function setupWebSocket(server: HTTPServer) {
   io.on("connection", (socket: AuthenticatedSocket) => {
     console.log(`User ${socket.userId} connected`);
     
-    // Register user as online
+    // Register user as online. Presence is not broadcast to other users (privacy).
     if (socket.userId) {
       onlineUsers.set(socket.userId, socket.id);
-      
-      // Notify others that user is online
-      socket.broadcast.emit("user_online", { userId: socket.userId });
     }
 
     // Join user's personal room
     socket.join(`user_${socket.userId}`);
 
-    // Handle sending messages
-    socket.on("send_message", async (data: {
-      receiverId: number;
-      content: string;
-      accommodationId?: number;
-    }) => {
+    // Handle sending messages (same rules as POST /api/messages)
+    socket.on("send_message", async (raw: unknown) => {
       try {
-        // Save message to database
+        const parsed = sendMessageSchema.safeParse(raw);
+        if (!parsed.success) {
+          return socket.emit("message_error", { error: "Invalid message" });
+        }
+        const data = parsed.data;
+
+        const permission = await canMessage(socket.userId!, data.receiverId);
+        if (!permission.allowed) {
+          return socket.emit("message_error", { error: permission.message });
+        }
+
         const [newMessage] = await db.insert(messages).values({
           senderId: socket.userId!,
           receiverId: data.receiverId,
@@ -85,25 +105,22 @@ export function setupWebSocket(server: HTTPServer) {
       }
     });
 
-    // Handle typing indicator
+    // Typing indicators are never delivered across a block.
+    const relayTyping = async (data: { receiverId?: number }, isTyping: boolean) => {
+      const receiverId = Number(data?.receiverId);
+      if (!Number.isInteger(receiverId) || receiverId <= 0 || receiverId === socket.userId) return;
+      const receiverSocketId = onlineUsers.get(receiverId);
+      if (!receiverSocketId) return;
+      if (await isBlockedEitherWay(socket.userId!, receiverId)) return;
+      io.to(receiverSocketId).emit("user_typing", { userId: socket.userId, isTyping });
+    };
+
     socket.on("typing_start", (data: { receiverId: number }) => {
-      const receiverSocketId = onlineUsers.get(data.receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("user_typing", { 
-          userId: socket.userId,
-          isTyping: true 
-        });
-      }
+      relayTyping(data, true).catch(() => undefined);
     });
 
     socket.on("typing_stop", (data: { receiverId: number }) => {
-      const receiverSocketId = onlineUsers.get(data.receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("user_typing", { 
-          userId: socket.userId,
-          isTyping: false 
-        });
-      }
+      relayTyping(data, false).catch(() => undefined);
     });
 
     // Handle message read receipt
@@ -135,9 +152,6 @@ export function setupWebSocket(server: HTTPServer) {
       
       if (socket.userId) {
         onlineUsers.delete(socket.userId);
-        
-        // Notify others that user is offline
-        socket.broadcast.emit("user_offline", { userId: socket.userId });
       }
     });
   });

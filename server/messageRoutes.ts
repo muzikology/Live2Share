@@ -5,6 +5,7 @@ import { messages, users } from "@shared/schema";
 import { eq, and, or, desc } from "drizzle-orm";
 import { authenticateToken, type AuthRequest } from "./auth";
 import { positiveIntParam } from "./params";
+import { canMessage } from "./messagingPolicy";
 
 const router = Router();
 router.param("id", positiveIntParam);
@@ -104,18 +105,14 @@ router.get("/conversation/:userId", authenticateToken, async (req: AuthRequest, 
 router.post("/", authenticateToken, async (req: AuthRequest, res) => {
   try {
     const messageData = z.object({
-      receiverId: z.number(),
-      content: z.string().min(1).max(5000),
-      accommodationId: z.number().optional(),
+      receiverId: z.number().int().positive(),
+      content: z.string().trim().min(1).max(5000),
+      accommodationId: z.number().int().positive().optional(),
     }).parse(req.body);
 
-    // Verify receiver exists
-    const receiver = await db.query.users.findFirst({
-      where: eq(users.id, messageData.receiverId),
-    });
-
-    if (!receiver) {
-      return res.status(404).json({ message: "Receiver not found" });
+    const permission = await canMessage(req.userId!, messageData.receiverId);
+    if (!permission.allowed) {
+      return res.status(permission.status).json({ message: permission.message });
     }
 
     const [newMessage] = await db.insert(messages).values({

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live2share/core/models/models.dart';
 import 'package:live2share/core/services/dio_api_service.dart';
@@ -119,9 +120,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       });
 
       if (mounted) {
+        final data = e is DioException ? e.response?.data : null;
+        final reason = data is Map && data['message'] is String
+            ? data['message'] as String
+            : 'Failed to send message. Please try again.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to send message: ${e.toString()}'),
+            content: Text(reason),
             backgroundColor: Colors.red,
           ),
         );
