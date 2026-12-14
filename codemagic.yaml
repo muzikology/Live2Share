@@ -79,12 +79,8 @@ workflows:
           failure: true
       app_store_connect:
         api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        # Key ID and Issuer ID are shown (not secret) on the App Store Connect
-        # Users and Access > Integrations > App Store Connect API page.
-        # They are plain literal values here, not variable references, since
-        # they contain digits/hyphens that aren't valid env var names.
-        key_id: 5VQCCAU76N
-        issuer_id: ee974663-a073-4df8-853a-cc95cecb4363
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: false
         submit_to_app_store: false
         # Add the processed build to an internal group in App Store Connect.
