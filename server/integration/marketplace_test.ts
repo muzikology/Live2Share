@@ -13,7 +13,7 @@ async function call(path: string, method: string, status: number, token?: string
     body: data === undefined ? undefined : JSON.stringify(data),
   });
   assert.equal(res.status, status, `${method} ${path}: ${await res.clone().text()}`);
-  return res.json();
+  return status === 204 ? null : res.json();
 }
 
 function register(name: string, userType = "tenant") {
@@ -60,11 +60,20 @@ async function run() {
   assert.equal(breakdown.factors.find((f: any) => f.key === "moveIn").score, 100);
   assert.equal(breakdown.factors.find((f: any) => f.key === "lifestyle").score, null);
   assert.ok(breakdown.score < 100);
+  assert.ok(breakdown.reasons.includes("Location is a strong match"));
+  assert.ok(breakdown.reasons.includes("Move-in date is a strong match"));
+  assert.ok(breakdown.missing.includes("Lifestyle"));
+  assert.ok(Array.isArray(breakdown.concerns));
   const match = (await call("/roommates/potential?minCompatibility=80", "GET", 200, a.token))
     .find((result: any) => result.user.id === b.user.id);
   assertPublic(match.user, b.user.id);
   assert.equal(match.compatibilityScore, breakdown.score);
 
+  await call("/blocks", "POST", 201, b.token, { userId: a.user.id });
+  await call(detail, "GET", 404, a.token);
+  assert.ok(!(await call("/roommates/potential", "GET", 200, a.token)).some((m: any) => m.user.id === b.user.id));
+  await call(`/blocks/${a.user.id}`, "DELETE", 204, b.token);
+  await call(detail, "GET", 200, a.token);
   const request = await call("/roommates/requests", "POST", 201, a.token, { targetUserId: b.user.id });
   assert.equal(request.compatibilityScore, breakdown.score);
   const [sent] = await call("/roommates/requests/sent", "GET", 200, a.token);

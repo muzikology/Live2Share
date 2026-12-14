@@ -3,14 +3,29 @@ import { type User, type tenantProfiles } from "@shared/schema";
 type Housing = Pick<typeof tenantProfiles.$inferSelect,
   "monthlyBudget" | "preferredCity" | "preferredSuburbs" | "moveInDate">;
 
-const weights = {
+// Weights sum to 100; factors without data on both sides are skipped and the rest renormalised.
+export const weights = {
   budget: 25,
   location: 25,
-  lifestyle: 20,
+  lifestyle: 15,
+  preferences: 10,
   cleanliness: 10,
-  routine: 10,
+  routine: 5,
   moveIn: 10,
 };
+
+const labels: Record<keyof typeof weights, string> = {
+  budget: "Budget",
+  location: "Location",
+  lifestyle: "Lifestyle",
+  preferences: "House preferences",
+  cleanliness: "Cleanliness",
+  routine: "Sleep routine",
+  moveIn: "Move-in date",
+};
+
+const STRONG = 75;
+const WEAK = 40;
 
 function normalized(value?: string | null) {
   return value?.trim().toLowerCase() || null;
@@ -42,6 +57,7 @@ export function getCompatibilityBreakdown(
       ? cityA === cityB ? overlap(housingA?.preferredSuburbs, housingB?.preferredSuburbs) ?? 100 : 0
       : null,
     lifestyle: overlap(a.lifestyle, b.lifestyle),
+    preferences: overlap(a.preferences, b.preferences),
     cleanliness: a.cleanlinessLevel != null && b.cleanlinessLevel != null
       ? Math.max(0, 100 * (1 - Math.abs(a.cleanlinessLevel - b.cleanlinessLevel) / 9))
       : null,
@@ -63,5 +79,17 @@ export function getCompatibilityBreakdown(
     return { key, weight, score: score === null ? null : Math.round(score) };
   });
 
-  return { score: comparedWeight >= 25 ? Math.round(total / comparedWeight) : null, factors };
+  const scored = factors.filter(f => f.score !== null);
+  const reasons = scored.filter(f => f.score! >= STRONG).map(f => `${labels[f.key]} is a strong match`);
+  const concerns = scored.filter(f => f.score! < WEAK).map(f => `${labels[f.key]} differs significantly`);
+  const missing = factors.filter(f => f.score === null).map(f => labels[f.key]);
+
+  return {
+    score: comparedWeight >= 25 ? Math.round(total / comparedWeight) : null,
+    factors,
+    reasons,
+    concerns,
+    // Factors we couldn't compare because one or both people haven't filled them in.
+    missing,
+  };
 }

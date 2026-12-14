@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db";
-import { users, roommateRequests, tenantProfiles } from "@shared/schema";
-import { eq, and, ne, desc, type SQL } from "drizzle-orm";
+import { users, roommateRequests, tenantProfiles, userBlocks } from "@shared/schema";
+import { eq, and, ne, or, desc, type SQL } from "drizzle-orm";
+import { isBlockedEitherWay } from "./moderationRoutes";
 import { alias } from "drizzle-orm/pg-core";
 import { authenticateToken, requireTenant, type AuthRequest } from "./auth";
 import { getCompatibilityBreakdown } from "./compatibility";
@@ -30,8 +31,12 @@ router.get("/potential", authenticateToken, requireTenant, async (req: AuthReque
     const { university, studyField, minCompatibility } = filters.data;
     const [current] = await tenantWithHousing(eq(users.id, req.userId!));
     if (!current) return res.status(404).json({ message: "User not found" });
-    const candidates = await tenantWithHousing(ne(users.id, req.userId!));
+    const candidates = await tenantWithHousing(and(ne(users.id, req.userId!), eq(users.isSuspended, false)));
+    const blocked = await db.select({ a: userBlocks.blockerId, b: userBlocks.blockedId }).from(userBlocks)
+      .where(or(eq(userBlocks.blockerId, req.userId!), eq(userBlocks.blockedId, req.userId!)));
+    const hidden = new Set(blocked.map(({ a, b }) => (a === req.userId ? b : a)));
     const matches = candidates
+      .filter(({ user }) => !hidden.has(user.id))
       .filter(({ user }) =>
         (!university || user.university?.toLowerCase() === university.toLowerCase()) &&
         (!studyField || user.studyField?.toLowerCase() === studyField.toLowerCase()))
@@ -62,7 +67,7 @@ router.get("/compatibility/:userId", authenticateToken, requireTenant, async (re
       tenantWithHousing(eq(users.id, targetUserId)),
     ]);
 
-    if (!current || !target) {
+    if (!current || !target || target.user.isSuspended || await isBlockedEitherWay(req.userId!, targetUserId)) {
       return res.status(404).json({ message: "User not found" });
     }
 
