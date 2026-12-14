@@ -116,6 +116,11 @@ class AccommodationDetailsPage extends ConsumerWidget {
               },
               icon: const Icon(Icons.favorite_border),
             ),
+            IconButton(
+              tooltip: 'Report listing',
+              onPressed: () => _reportListing(context, accommodation.id),
+              icon: const Icon(Icons.flag_outlined),
+            ),
           ],
         ),
 
@@ -365,6 +370,37 @@ class AccommodationDetailsPage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _reportListing(BuildContext context, int listingId) async {
+    const reasons = {
+      'scam': 'Looks like a scam',
+      'fake_listing': 'Fake or misleading listing',
+      'inappropriate': 'Inappropriate content',
+      'safety': 'Safety concern',
+      'other': 'Other',
+    };
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Report this listing'),
+        children: [
+          for (final entry in reasons.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, entry.key),
+              child: Text(entry.value),
+            ),
+        ],
+      ),
+    );
+    if (reason == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ListingsApi.reportListing(listingId, reason);
+      messenger.showSnackBar(const SnackBar(content: Text('Thanks - our team will review this listing.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
   }
 
   Widget _buildRoomTile(Room room) {

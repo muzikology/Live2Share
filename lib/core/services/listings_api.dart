@@ -163,6 +163,23 @@ class ListingsApi {
     }
   }
 
+  static Future<void> reportListing(int listingId, String reason, {String? details}) async {
+    final response = await _send('POST', '/reports', data: {
+      'targetType': 'listing',
+      'targetId': listingId,
+      'reason': reason,
+      if (details != null) 'details': details,
+    });
+    if (response.statusCode == 201) return;
+    throw Exception(_message(response, 'Failed to submit report: ${response.statusCode}'));
+  }
+
+  static Future<void> blockUser(int userId) async {
+    final response = await _send('POST', '/blocks', data: {'userId': userId});
+    if (response.statusCode == 201) return;
+    throw Exception(_message(response, 'Failed to block user: ${response.statusCode}'));
+  }
+
   static Future<List<Room>> getRooms(int accommodationId) async {
     final response = await _send('GET', '/accommodations/$accommodationId/rooms');
     if (!_ok(response)) {

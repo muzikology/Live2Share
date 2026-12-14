@@ -138,8 +138,9 @@ router.post("/login", async (req, res) => {
     if (!isValid) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
-
-    // Generate token
+    if (user.isSuspended) {
+      return res.status(403).json({ message: "Your account has been suspended" });
+    }
     const token = generateToken(user.id, user.userType);
 
     // Return user without password, ensuring proper types

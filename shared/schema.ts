@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, decimal, timestamp, boolean, json, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, decimal, timestamp, boolean, json, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -39,6 +39,7 @@ export const users = pgTable("users", {
   isVerified: boolean("is_verified").default(false).notNull(),
   isEmailVerified: boolean("is_email_verified").default(false).notNull(),
   isPhoneVerified: boolean("is_phone_verified").default(false).notNull(),
+  isSuspended: boolean("is_suspended").default(false).notNull(),
   verificationDocuments: text("verification_documents").array().default([]),
   
   // Emergency contact
@@ -224,6 +225,45 @@ export const applicationEvents = pgTable("application_events", {
   fromStatus: text("from_status"),
   toStatus: text("to_status").notNull(),
   reason: text("reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const userBlocks = pgTable("user_blocks", {
+  id: serial("id").primaryKey(),
+  blockerId: integer("blocker_id").references(() => users.id).notNull(),
+  blockedId: integer("blocked_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  pairIdx: uniqueIndex("user_blocks_pair_idx").on(table.blockerId, table.blockedId),
+}));
+
+// Reports against a listing or a user; reviewed by admins.
+export const reports = pgTable("reports", {
+  id: serial("id").primaryKey(),
+  reporterId: integer("reporter_id").references(() => users.id).notNull(),
+  targetType: text("target_type").notNull(), // listing, user
+  targetId: integer("target_id").notNull(),
+  reason: text("reason").notNull(), // scam, fake_listing, inappropriate, harassment, safety, other
+  details: text("details"),
+  status: text("status").default("open").notNull(), // open, actioned, dismissed
+  resolution: text("resolution"),
+  resolvedBy: integer("resolved_by").references(() => users.id),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  statusIdx: index("reports_status_idx").on(table.status),
+  targetIdx: index("reports_target_idx").on(table.targetType, table.targetId),
+}));
+
+// Append-only record of admin moderation actions.
+export const moderationActions = pgTable("moderation_actions", {
+  id: serial("id").primaryKey(),
+  adminId: integer("admin_id").references(() => users.id).notNull(),
+  reportId: integer("report_id").references(() => reports.id),
+  action: text("action").notNull(), // suspend_listing, restore_listing, suspend_user, restore_user, dismiss_report
+  targetType: text("target_type").notNull(),
+  targetId: integer("target_id").notNull(),
+  note: text("note"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

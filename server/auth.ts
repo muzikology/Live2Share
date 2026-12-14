@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { eq } from "drizzle-orm";
+import { db } from "./db";
+import { users } from "@shared/schema";
 
 function resolveJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -22,7 +25,7 @@ export interface AuthRequest extends Request {
   userType?: string;
 }
 
-export const authenticateToken = (req: AuthRequest, res: Response, next: NextFunction) => {
+export const authenticateToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1]; // Bearer TOKEN
 
@@ -30,14 +33,29 @@ export const authenticateToken = (req: AuthRequest, res: Response, next: NextFun
     return res.status(401).json({ message: "Authentication required" });
   }
 
+  let decoded: { userId: number; userType: string };
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; userType: string };
-    req.userId = decoded.userId;
-    req.userType = decoded.userType;
-    next();
+    decoded = jwt.verify(token, JWT_SECRET) as { userId: number; userType: string };
   } catch (error) {
     return res.status(401).json({ message: "Invalid or expired token" });
   }
+
+  try {
+    // Suspension takes effect immediately rather than when the 7-day token expires.
+    const [user] = await db
+      .select({ isSuspended: users.isSuspended })
+      .from(users)
+      .where(eq(users.id, decoded.userId))
+      .limit(1);
+    if (!user) return res.status(401).json({ message: "Invalid or expired token" });
+    if (user.isSuspended) return res.status(403).json({ message: "Your account has been suspended" });
+  } catch (error) {
+    return next(error);
+  }
+
+  req.userId = decoded.userId;
+  req.userType = decoded.userType;
+  next();
 };
 
 export const optionalAuth = (req: AuthRequest, res: Response, next: NextFunction) => {
