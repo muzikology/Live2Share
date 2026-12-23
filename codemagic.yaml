@@ -13,7 +13,13 @@ workflows:
       - name: Run Flutter tests
         script: flutter test
       - name: Compile the iOS simulator app
-        script: flutter build ios --simulator --debug
+        script: |
+          set -euo pipefail
+          SIMULATOR_XCCONFIG="$(mktemp)"
+          trap 'rm -f "$SIMULATOR_XCCONFIG"' EXIT
+          printf 'ARCHS[sdk=iphonesimulator*] = arm64\n' > "$SIMULATOR_XCCONFIG"
+          export XCODE_XCCONFIG_FILE="$SIMULATOR_XCCONFIG"
+          flutter build ios --simulator --debug
 
   ios-release:
     name: iOS Internal TestFlight
